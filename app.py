@@ -1,0 +1,227 @@
+# همیار هوشمند سازمان تأمین اجتماعی - سرور Flask (نسخه آزمایشی)
+import os, json, hmac, time, secrets, tempfile, threading
+from datetime import datetime
+from functools import wraps
+from flask import Flask, request, jsonify, session, render_template
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+DB_PATH = os.path.join(BASE, "data", "db.json")
+LOCK = threading.Lock()
+FAILS = {}  # ip -> (count, first_time)
+
+app = Flask(__name__)
+app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(24)
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
+PASSWORDS = {
+    "admin": os.environ.get("ADMIN_PASSWORD", "admin-demo"),
+    "expert": os.environ.get("EXPERT_PASSWORD", "expert-demo"),
+}
+STATUSES = ["ثبت‌شده", "در حال بررسی", "نیازمند تکمیل مدارک", "پاسخ داده شد", "بسته شد"]
+AUDIENCES = ["بیمه‌شده", "بازنشسته", "مستمری‌بگیر / بازماندگان", "کارفرما"]
+FB_TYPES = ["پیشنهاد", "انتقاد", "شکایت"]
+
+def now():
+    return datetime.now().strftime("%Y-%m-%d %H:%M")
+
+def default_db():
+    return {"requests": [], "feedback": [], "surveys": [], "guides": [{
+        "id": "g1", "title": "نمونهٔ آزمایشی: راهنمای ثبت درخواست",
+        "body": "این متن فقط نمونه است. محتوای رسمی راهنما را مدیر سامانه از پنل مدیریت وارد می‌کند.",
+        "source": "", "demo": True}]}
+
+def load():
+    if not os.path.exists(DB_PATH):
+        return default_db()
+    with open(DB_PATH, encoding="utf-8") as f:
+        return json.load(f)
+
+def save(db):
+    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(DB_PATH))
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(db, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, DB_PATH)
+
+def txt(v, n):
+    return str(v or "").strip()[:n]
+
+def err(msg, code=400):
+    return jsonify(error=msg), code
+
+def role_required(*roles):
+    def deco(fn):
+        @wraps(fn)
+        def w(*a, **k):
+            if session.get("role") not in roles:
+                return err("دسترسی مجاز نیست. لطفاً وارد شوید.", 401)
+            return fn(*a, **k)
+        return w
+    return deco
+
+# ---------- صفحه‌ها ----------
+@app.get("/")
+def home():
+    return render_template("index.html")
+
+@app.get("/panel")
+def panel():
+    return render_template("admin.html")
+
+# ---------- بخش عمومی (کلاینت) ----------
+@app.get("/api/meta")
+def meta():
+    return jsonify(statuses=STATUSES, audiences=AUDIENCES, fb_types=FB_TYPES)
+
+@app.post("/api/requests")
+def new_request():
+    d = request.get_json(silent=True) or {}
+    name, msg = txt(d.get("name"), 80), txt(d.get("message"), 2000)
+    aud = d.get("audience")
+    if not name or not msg or aud not in AUDIENCES:
+        return err("نام، گروه مخاطب و شرح درخواست را کامل کنید.")
+    with LOCK:
+        db = load()
+        code = "HM-" + "".join(secrets.choice("0123456789") for _ in range(6))
+        db["requests"].append({"code": code, "name": name, "audience": aud,
+            "subject": txt(d.get("subject"), 120), "message": msg,
+            "contact": txt(d.get("contact"), 60), "status": STATUSES[0],
+            "note": "", "created": now(), "updated": now()})
+        save(db)
+    return jsonify(code=code)
+
+@app.get("/api/track/<code>")
+def track(code):
+    for r in load()["requests"]:
+        if r["code"] == code.strip().upper():
+            return jsonify(code=r["code"], status=r["status"], note=r["note"], updated=r["updated"])
+    return err("کدی با این شماره پیدا نشد.", 404)
+
+@app.post("/api/feedback")
+def feedback():
+    d = request.get_json(silent=True) or {}
+    if d.get("type") not in FB_TYPES or not txt(d.get("message"), 2000):
+        return err("نوع پیام و متن آن را وارد کنید.")
+    with LOCK:
+        db = load()
+        db["feedback"].append({"type": d["type"], "message": txt(d["message"], 2000),
+                               "contact": txt(d.get("contact"), 60), "created": now()})
+        save(db)
+    return jsonify(ok=True)
+
+@app.post("/api/survey")
+def survey():
+    d = request.get_json(silent=True) or {}
+    try:
+        rating = int(d.get("rating"))
+    except (TypeError, ValueError):
+        rating = 0
+    if rating not in range(1, 6):
+        return err("یکی از گزینه‌های ۱ تا ۵ را انتخاب کنید.")
+    with LOCK:
+        db = load()
+        db["surveys"].append({"rating": rating, "comment": txt(d.get("comment"), 1000), "created": now()})
+        save(db)
+    return jsonify(ok=True)
+
+@app.get("/api/guides")
+def guides():
+    return jsonify(load()["guides"])
+
+@app.post("/api/assistant")  # نمونهٔ آزمایشی: جست‌وجوی ساده در راهنماها، نه پاسخ رسمی
+def assistant():
+    q = txt((request.get_json(silent=True) or {}).get("q"), 300)
+    words = {w for w in q.replace("؟", " ").split() if len(w) > 2}
+    best, score = None, 0
+    for g in load()["guides"]:
+        s = sum(1 for w in words if w in g["title"] + " " + g["body"])
+        if s > score:
+            best, score = g, s
+    note = "این پاسخ آزمایشی است و پاسخ رسمی سازمان نیست."
+    if not best:
+        return jsonify(answer="مطلب مرتبطی در راهنماها پیدا نشد. لطفاً درخواست خود را ثبت کنید.", note=note)
+    return jsonify(answer=best["body"], title=best["title"], source=best.get("source", ""), note=note)
+
+# ---------- ورود و پنل ----------
+@app.post("/api/login")
+def login():
+    ip, d = request.remote_addr, request.get_json(silent=True) or {}
+    c, t = FAILS.get(ip, (0, time.time()))
+    if c >= 5 and time.time() - t < 60:
+        return err("تلاش‌های ناموفق زیاد بود. یک دقیقه بعد دوباره تلاش کنید.", 429)
+    role, pw = d.get("role"), str(d.get("password", ""))
+    if role in PASSWORDS and hmac.compare_digest(pw, PASSWORDS[role]):
+        FAILS.pop(ip, None)
+        session.clear(); session["role"] = role
+        return jsonify(role=role)
+    FAILS[ip] = (c + 1 if time.time() - t < 60 else 1, t if time.time() - t < 60 else time.time())
+    return err("نقش یا رمز عبور درست نیست.", 401)
+
+@app.post("/api/logout")
+def logout():
+    session.clear()
+    return jsonify(ok=True)
+
+@app.get("/api/me")
+def me():
+    return jsonify(role=session.get("role"))
+
+@app.get("/api/admin/requests")
+@role_required("admin", "expert")
+def a_requests():
+    return jsonify(load()["requests"][::-1])
+
+@app.patch("/api/admin/requests/<code>")
+@role_required("admin", "expert")
+def a_status(code):
+    d = request.get_json(silent=True) or {}
+    if d.get("status") not in STATUSES:
+        return err("وضعیت نامعتبر است.")
+    with LOCK:
+        db = load()
+        for r in db["requests"]:
+            if r["code"] == code:
+                r.update(status=d["status"], note=txt(d.get("note"), 500), updated=now())
+                save(db)
+                return jsonify(ok=True)
+    return err("درخواست پیدا نشد.", 404)
+
+@app.get("/api/admin/feedback")
+@role_required("admin", "expert")
+def a_feedback():
+    return jsonify(load()["feedback"][::-1])
+
+@app.get("/api/admin/report")
+@role_required("admin", "expert")
+def a_report():
+    db = load()
+    cnt = lambda items, key, opts: {o: sum(1 for i in items if i[key] == o) for o in opts}
+    s = [x["rating"] for x in db["surveys"]]
+    return jsonify(requests=len(db["requests"]), by_status=cnt(db["requests"], "status", STATUSES),
+        by_feedback=cnt(db["feedback"], "type", FB_TYPES), surveys=len(s),
+        avg_rating=round(sum(s) / len(s), 2) if s else None,
+        comments=[x["comment"] for x in db["surveys"] if x["comment"]][-20:])
+
+@app.post("/api/admin/guides")
+@role_required("admin")
+def g_add():
+    d = request.get_json(silent=True) or {}
+    if not txt(d.get("title"), 150) or not txt(d.get("body"), 4000):
+        return err("عنوان و متن راهنما لازم است.")
+    with LOCK:
+        db = load()
+        db["guides"].append({"id": "g" + secrets.token_hex(3), "title": txt(d["title"], 150),
+            "body": txt(d["body"], 4000), "source": txt(d.get("source"), 300), "demo": False})
+        save(db)
+    return jsonify(ok=True)
+
+@app.delete("/api/admin/guides/<gid>")
+@role_required("admin")
+def g_del(gid):
+    with LOCK:
+        db = load()
+        db["guides"] = [g for g in db["guides"] if g["id"] != gid]
+        save(db)
+    return jsonify(ok=True)
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))
