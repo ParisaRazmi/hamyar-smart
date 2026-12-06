@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>همیار هوشمند سازمان تأمین اجتماعی</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <img src="/static/logo-placeholder.svg" alt="جای نشان رسمی سازمان (جایگزین شود)">
+  <div><h1>همیار هوشمند سازمان تأمین اجتماعی</h1><p>همراهی هوشمند، پاسخ‌گویی شایسته</p></div>
+</header>
+<nav aria-label="بخش‌ها">
+  <button data-t="home">خانه</button><button data-t="req">ثبت درخواست</button>
+  <button data-t="trk">پیگیری</button><button data-t="fb">پیشنهاد و شکایت</button>
+  <button data-t="sv">نظرسنجی</button><button data-t="gd">راهنما</button>
+  <button data-t="as">دستیار</button>
+</nav>
+<main>
+<section class="p" id="home">
+  <h2>خوش آمدید</h2>
+  <p>خدمات تأمین اجتماعی، با دسترسی آسان‌تر و ارتباطی مؤثرتر.</p>
+  <div class="box"><b>این سامانه برای چه کسانی است؟</b><br>بیمه‌شدگان، بازنشستگان، مستمری‌بگیران و بازماندگان، و کارفرمایان.</div>
+  <div class="box"><b>وضعیت بخش‌ها</b><br>
+    ثبت درخواست، پیگیری، پیشنهاد و شکایت، نظرسنجی و راهنما: <span class="tag">ذخیره روی سرور آزمایشی</span><br>
+    دستیار هوشمند: <span class="tag demo">نمونهٔ آزمایشی</span><br>
+    <small>این نسخه آزمایشی است و به سامانه‌های رسمی سازمان وصل نیست. پاسخ‌های آن رسمی نیست.</small></div>
+</section>
+
+<section class="p" id="req" hidden>
+  <h2>ثبت درخواست</h2>
+  <form id="fr" class="box">
+    <label for="n1">نام و نام خانوادگی</label><input id="n1" name="name" required maxlength="80">
+    <label for="a1">شما کدام گروه هستید؟</label><select id="a1" name="audience" class="aud" required></select>
+    <label for="s1">موضوع</label><input id="s1" name="subject" maxlength="120">
+    <label for="m1">شرح درخواست</label><textarea id="m1" name="message" required maxlength="2000"></textarea>
+    <label for="c1">راه تماس (اختیاری)</label><input id="c1" name="contact" maxlength="60">
+    <small>لطفاً شمارهٔ ملی یا اطلاعات حساس بانکی را در متن ننویسید.</small><br>
+    <button class="btn" type="submit">ثبت درخواست</button><div class="msg" role="status"></div>
+  </form>
+</section>
+
+<section class="p" id="trk" hidden>
+  <h2>پیگیری درخواست</h2>
+  <form id="ft" class="box">
+    <label for="t1">کد پیگیری (مانند HM-123456)</label><input id="t1" name="code" required dir="ltr">
+    <button class="btn blue" type="submit">پیگیری</button><div class="msg" role="status"></div>
+  </form>
+</section>
+
+<section class="p" id="fb" hidden>
+  <h2>پیشنهاد، انتقاد یا شکایت</h2>
+  <form id="ff" class="box">
+    <label for="y1">نوع پیام</label><select id="y1" name="type" class="fbt" required></select>
+    <label for="y2">متن پیام</label><textarea id="y2" name="message" required maxlength="2000"></textarea>
+    <label for="y3">راه تماس (اختیاری)</label><input id="y3" name="contact" maxlength="60">
+    <button class="btn" type="submit">ارسال پیام</button><div class="msg" role="status"></div>
+  </form>
+</section>
+
+<section class="p" id="sv" hidden>
+  <h2>نظرسنجی رضایت</h2>
+  <form id="fs" class="box">
+    <b>از این سامانه چقدر راضی بودید؟</b>
+    <div class="rate">
+      <label><input type="radio" name="rating" value="1">۱ خیلی کم</label>
+      <label><input type="radio" name="rating" value="2">۲</label>
+      <label><input type="radio" name="rating" value="3">۳</label>
+      <label><input type="radio" name="rating" value="4">۴</label>
+      <label><input type="radio" name="rating" value="5">۵ عالی</label>
+    </div>
+    <label for="v1">توضیح (اختیاری)</label><textarea id="v1" name="comment" maxlength="1000"></textarea>
+    <button class="btn" type="submit">ثبت نظر</button><div class="msg" role="status"></div>
+  </form>
+</section>
+
+<section class="p" id="gd" hidden>
+  <h2>راهنما و منابع</h2>
+  <div id="gl"></div>
+</section>
+
+<section class="p" id="as" hidden>
+  <h2>دستیار هوشمند <span class="tag demo">نمونهٔ آزمایشی</span></h2>
+  <p class="note">این دستیار فقط در متن راهنماها جست‌وجوی ساده می‌کند و پاسخ رسمی سازمان نیست.</p>
+  <form id="fa" class="box">
+    <label for="q1">سؤال شما</label><input id="q1" name="q" required maxlength="300">
+    <button class="btn blue" type="submit">بپرس</button><div class="msg" role="status"></div>
+  </form>
+</section>
+</main>
+<script src="/static/client.js"></script>
+</body>
+</html>

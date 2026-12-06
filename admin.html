@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>پنل مدیریت و کارشناسی - همیار هوشمند</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <img src="/static/logo-placeholder.svg" alt="جای نشان رسمی سازمان (جایگزین شود)">
+  <div><h1>پنل مدیریت و کارشناسی</h1><p>همیار هوشمند سازمان تأمین اجتماعی</p></div>
+</header>
+<main>
+<section id="login" class="box">
+  <h2>ورود</h2>
+  <form id="fl">
+    <label for="r1">نقش</label>
+    <select id="r1" name="role"><option value="expert">کارشناس</option><option value="admin">مدیر</option></select>
+    <label for="p1">رمز عبور</label><input id="p1" name="password" type="password" required autocomplete="current-password">
+    <button class="btn" type="submit">ورود</button><div class="msg" role="status"></div>
+  </form>
+  <p class="note">رمزهای پیش‌فرض آزمایشی‌اند؛ قبل از هر استفادهٔ واقعی با متغیرهای ADMIN_PASSWORD و EXPERT_PASSWORD عوض شوند.</p>
+</section>
+<div id="app" hidden>
+  <nav>
+    <button data-t="rq">درخواست‌ها</button><button data-t="fk">پیشنهاد و شکایت</button>
+    <button data-t="rp">گزارش رضایت</button><button data-t="gm" id="gmb">مدیریت راهنما</button>
+    <button id="out">خروج</button>
+  </nav>
+  <section class="p" id="rq"><h2>درخواست‌ها</h2><div class="scroll" id="rqt"></div></section>
+  <section class="p" id="fk" hidden><h2>پیشنهاد، انتقاد و شکایت</h2><div class="scroll" id="fkt"></div></section>
+  <section class="p" id="rp" hidden><h2>گزارش</h2><div id="rpb"></div></section>
+  <section class="p" id="gm" hidden><h2>راهنما و منابع رسمی</h2>
+    <form id="fg" class="box">
+      <label for="g1">عنوان</label><input id="g1" name="title" required maxlength="150">
+      <label for="g2">متن</label><textarea id="g2" name="body" required maxlength="4000"></textarea>
+      <label for="g3">منبع رسمی (نشانی یا نام سند)</label><input id="g3" name="source" maxlength="300">
+      <button class="btn" type="submit">افزودن راهنما</button><div class="msg" role="status"></div>
+    </form>
+    <div id="gml"></div>
+  </section>
+</div>
+</main>
+<script src="/static/admin.js"></script>
+</body>
+</html>
