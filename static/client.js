@@ -1,0 +1,1 @@
+document.addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('nav button[data-t]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('main .p').forEach(s=>s.hidden=s.id!==b.dataset.t);document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-current',String(x===b)));}));});
