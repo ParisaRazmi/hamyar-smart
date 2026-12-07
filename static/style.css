@@ -29,3 +29,9 @@ small,.note{color:#5a6475;font-size:.85rem}
 [hidden]{display:none!important}
 @media (max-width:600px){body{font-size:17px}header{padding:12px}header img{width:52px;height:52px}nav{position:static}nav button{flex:1 1 auto}}
 @media (prefers-reduced-motion:no-preference){.p{animation:f .2s}@keyframes f{from{opacity:.4}}}
+
+
+.site-footer{background:var(--navy);color:#fff;text-align:center;padding:26px 16px;margin-top:24px;border-top:4px solid var(--gold);line-height:2}
+.site-footer p{margin:4px 0}
+.site-footer .footer-title{font-size:1.15rem;font-weight:bold}
+.site-footer small{color:#e8d9ac;display:block;margin-top:8px}
