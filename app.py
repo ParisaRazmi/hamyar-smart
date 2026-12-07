@@ -9,7 +9,7 @@ DB_PATH = os.path.join(BASE, "data", "db.json")
 LOCK = threading.Lock()
 FAILS = {}  # ip -> (count, first_time)
 
-app = Flask(__name__)
+app = Flask(__name__, template_folder=".")
 app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(24)
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
 PASSWORDS = {
