@@ -39,7 +39,7 @@ const requestForm=$('#fr');
 requestForm?.addEventListener('submit',async e=>{
   e.preventDefault();const button=requestForm.querySelector('[type=submit]');button.disabled=true;msg(requestForm,'در حال ثبت درخواست…');
   try{
-    const d=await api('/api/requests',{method:'POST',body:JSON.stringify(data(requestForm))});
+    const requestData=data(requestForm);if(recordedAudio&&!requestData.message.trim())requestData.message='پیام صوتی مراجعه‌کننده (بدون متن تایپ‌شده)';const d=await api('/api/requests',{method:'POST',body:JSON.stringify(requestData)});
     if(recordedAudio){
       const fd=new FormData();fd.append('audio',recordedAudio,'voice-message');fd.append('audio_token',d.audio_token);
       const response=await fetch('/api/requests/'+encodeURIComponent(d.code)+'/audio',{method:'POST',body:fd});
@@ -52,6 +52,9 @@ requestForm?.addEventListener('submit',async e=>{
     if(recStatus)recStatus.textContent='حداکثر زمان ضبط: ۹۰ ثانیه؛ پیش از ارسال می‌توانید صدا را گوش کنید.';
   }catch(x){msg(requestForm,x.message,true)}finally{button.disabled=false}
 });
+const feedbackType=$('#y1'), feedbackContact=$('#y3');
+const syncFeedbackContact=()=>{if(!feedbackType||!feedbackContact)return;const required=feedbackType.value==='شکایت';feedbackContact.required=required;feedbackContact.setAttribute('aria-required',String(required));};
+feedbackType?.addEventListener('change',syncFeedbackContact);syncFeedbackContact();
 bind('#ff','/api/feedback',d=>d,()=>'پیام شما ثبت شد. سپاس از بازخورد شما.');
 bind('#fs','/api/survey',d=>({rating:d.rating,comment:d.comment}),()=>'نظر شما ثبت شد. سپاسگزاریم.');
 bind('#fa','/api/assistant',d=>({q:d.q}),d=>d.answer+' '+(d.note||''));
