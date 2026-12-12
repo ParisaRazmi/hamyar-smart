@@ -13,5 +13,36 @@ bind('#fs','/api/survey',d=>({rating:d.rating,comment:d.comment}),()=>'نظر ش
 bind('#fa','/api/assistant',d=>({q:d.q}),d=>d.answer+' '+(d.note||''));
 const tf=$('#ft');if(tf)tf.addEventListener('submit',async e=>{e.preventDefault();try{const d=await api('/api/track/'+encodeURIComponent($('#t1').value.trim()));msg(tf,'وضعیت: '+d.status+(d.note?' — '+d.note:''))}catch(x){msg(tf,x.message,true)}});
 let loaded=false;async function guides(){const c=$('#gl');if(!c||loaded)return;c.textContent='در حال دریافت راهنما…';try{const a=await api('/api/guides');c.replaceChildren();a.forEach(g=>{const x=document.createElement('article'),h=document.createElement('h3'),p=document.createElement('p');x.className='box';h.textContent=g.title;p.textContent=g.body;x.append(h,p);c.append(x)});if(!a.length)c.textContent='راهنمایی ثبت نشده است.';loaded=true}catch(e){c.textContent=e.message}}
+
+// ورودی گفتار فارسی؛ در مرورگرهای پشتیبانی‌شده
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+$('[data-voice-for]').forEach(button=>{
+  button.addEventListener('click',()=>{
+    const target=document.getElementById(button.dataset.voiceFor);
+    if(!SpeechRecognition){
+      const form=button.closest('form');
+      msg(form,'تشخیص گفتار در این مرورگر پشتیبانی نمی‌شود؛ لطفاً از تایپ استفاده کنید.',true);
+      return;
+    }
+    const recognition=new SpeechRecognition();
+    recognition.lang='fa-IR';
+    recognition.interimResults=false;
+    recognition.maxAlternatives=1;
+    button.disabled=true;
+    const form=button.closest('form');
+    msg(form,'در حال شنیدن صدای شما…');
+    recognition.onresult=event=>{
+      const spoken=event.results[0][0].transcript;
+      const start=target.selectionStart ?? target.value.length;
+      const end=target.selectionEnd ?? target.value.length;
+      target.value=target.value.slice(0,start)+(target.value && start>0?' ':'')+spoken+target.value.slice(end);
+      target.dispatchEvent(new Event('input',{bubbles:true}));
+      msg(form,'متن گفتار وارد شد؛ لطفاً آن را بخوانید و در صورت نیاز اصلاح کنید.');
+    };
+    recognition.onerror=()=>msg(form,'گفتار دریافت نشد. مجوز میکروفون و اتصال اینترنت مرورگر را بررسی کنید.',true);
+    recognition.onend=()=>{button.disabled=false};
+    try{recognition.start()}catch(e){button.disabled=false;msg(form,'شروع میکروفون ممکن نشد. دوباره تلاش کنید.',true)}
+  });
+});
 show('home');
 });
