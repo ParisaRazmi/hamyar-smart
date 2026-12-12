@@ -34,3 +34,11 @@ small,.note{color:#5a6475;font-size:.85rem}
 .site-footer small{color:#e8d9ac;display:block;margin-top:8px}
 @media (max-width:600px){body{font-size:17px}header{padding:12px}header img{width:64px;height:64px;flex-basis:64px}nav{position:static}nav button{flex:1 1 auto}}
 @media (prefers-reduced-motion:no-preference){.p{animation:f .2s}@keyframes f{from{opacity:.4}}}
+.record-box{margin:14px 0;padding:14px;background:#f2f6fb;border:2px solid #c5d4ea;border-radius:12px}
+.record-box b{display:block;color:#0a1a3a}
+.record-actions{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}
+.record-actions button{font:inherit;font-weight:bold;padding:10px 14px;border:2px solid #0a1a3a;border-radius:10px;background:#fff;color:#0a1a3a}
+.record-actions .record-start{background:#0a1a3a;color:#fff}
+.record-actions button:disabled{opacity:.5}
+.record-preview{display:block;width:100%;margin:10px 0}
+#rqt audio{display:block;width:100%;max-width:420px;margin:12px 0}
