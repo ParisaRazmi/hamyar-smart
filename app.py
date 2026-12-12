@@ -340,6 +340,7 @@ def a_feedback():
     rows = load()["feedback"][::-1]
     for row in rows:
         row["has_audio"] = bool(row.get("audio_file"))
+        row["audio_viewed"] = bool(row.get("audio_viewed_at"))
     return jsonify(rows)
 
 @app.get("/api/admin/report")
