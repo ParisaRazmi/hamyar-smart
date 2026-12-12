@@ -49,3 +49,5 @@ small,.note{color:#5a6475;font-size:.85rem}
 .qr-panel p{margin:6px 0 12px;color:#33415a}
 .site-qr{display:block;width:190px;height:190px;max-width:100%;margin:0 auto;padding:8px;background:#fff;border:1px solid #d9d2bd;border-radius:8px}
 .qr-panel a{display:inline-block}
+
+.audio-confirm{display:block;margin:10px 0;padding:10px;background:#fff8e6;border:1px solid #b8923a;border-radius:8px}.audio-confirm input{width:auto;margin-left:8px}
