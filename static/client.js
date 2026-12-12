@@ -1,1 +1,185 @@
-// test update
+document.addEventListener('DOMContentLoaded',()=>{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const api=async(u,o={})=>{const r=await fetch(u,{headers:{'Content-Type':'application/json'},...o});let d={};try{d=await r.json()}catch(e){}if(!r.ok)throw Error(d.error||'ارتباط با سرور برقرار نشد');return d};
+const msg=(f,t,err=false)=>{const x=f.querySelector('.msg');if(x){x.textContent=t;x.className='msg '+(err?'error':'success')}};
+const show=id=>{$$('main .p').forEach(s=>s.hidden=s.id!==id);$$('nav button[data-t]').forEach(b=>b.setAttribute('aria-current',String(b.dataset.t===id)));if(id==='gd')guides()};
+$$('nav button[data-t]').forEach(b=>b.addEventListener('click',()=>show(b.dataset.t)));
+const data=f=>Object.fromEntries(new FormData(f).entries());
+const bind=(id,url,make,ok)=>{const f=$(id);if(!f)return;f.addEventListener('submit',async e=>{e.preventDefault();const b=f.querySelector('[type=submit]');if(b)b.disabled=true;msg(f,'در حال ارسال…');try{const d=await api(url,{method:'POST',body:JSON.stringify(make(data(f)))});msg(f,ok(d));f.reset()}catch(x){msg(f,x.message,true)}finally{if(b)b.disabled=false}})};
+(async()=>{try{const d=await api('/api/meta');const a=$('.aud'),t=$('.fbt');if(a){a.add(new Option('انتخاب کنید',''));d.audiences.forEach(v=>a.add(new Option(v,v)))}if(t){t.add(new Option('انتخاب کنید',''));d.fb_types.forEach(v=>t.add(new Option(v,v)))}}catch(e){console.error(e)}})();
+// ضبط و ارسال اختیاری پیام صوتی برای مراجعه‌کننده
+let recordedAudio=null, recorder=null, recorderStream=null, recorderChunks=[], recordTimer=null;
+const recordBox=$('#fr .record-box'), startRec=recordBox?.querySelector('.record-start'), stopRec=recordBox?.querySelector('.record-stop'), deleteRec=recordBox?.querySelector('.record-delete'), preview=recordBox?.querySelector('.record-preview'), recStatus=recordBox?.querySelector('.record-status');
+startRec?.addEventListener('click',async()=>{
+  try{
+    if(!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw Error('ضبط صدا در این مرورگر پشتیبانی نمی‌شود.');
+    if(recordedAudio){recordedAudio=null;preview.pause();preview.removeAttribute('src');preview.hidden=true;deleteRec.disabled=true;}
+    recorderStream=await navigator.mediaDevices.getUserMedia({audio:true});
+    const types=['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg'];
+    const mime=types.find(t=>MediaRecorder.isTypeSupported(t));
+    recorder=new MediaRecorder(recorderStream,mime?{mimeType:mime}:{});
+    recorderChunks=[];
+    recorder.ondataavailable=e=>{if(e.data.size)recorderChunks.push(e.data)};
+    recorder.onstop=()=>{
+      recordedAudio=new Blob(recorderChunks,{type:recorder.mimeType||'audio/webm'});
+      preview.src=URL.createObjectURL(recordedAudio);preview.hidden=false;
+      recStatus.textContent='صدای شما ضبط شد. می‌توانید گوش کنید، حذف کنید یا با ضبط دوباره جایگزین کنید.';deleteRec.disabled=false;
+      recorderStream?.getTracks().forEach(t=>t.stop());recorderStream=null;
+    };
+    recorder.start();startRec.disabled=true;stopRec.disabled=false;
+    recStatus.textContent='در حال ضبط… برای پایان، دکمه پایان ضبط را بزنید.';
+    recordTimer=setTimeout(()=>{if(recorder?.state==='recording')recorder.stop();startRec.disabled=false;stopRec.disabled=true},90000);
+  }catch(e){recStatus.textContent=e.message||'دسترسی به میکروفون ممکن نشد.';startRec.disabled=false}
+});
+stopRec?.addEventListener('click',()=>{
+  clearTimeout(recordTimer);
+  if(recorder?.state==='recording')recorder.stop();
+  startRec.disabled=false;stopRec.disabled=true;
+});
+const requestForm=$('#fr');
+requestForm?.addEventListener('submit',async e=>{
+  e.preventDefault();const button=requestForm.querySelector('[type=submit]');button.disabled=true;msg(requestForm,'در حال ثبت درخواست…');
+  try{
+    const requestData=data(requestForm);if(recordedAudio&&!requestData.message.trim())requestData.message='پیام صوتی مراجعه‌کننده (بدون متن تایپ‌شده)';const d=await api('/api/requests',{method:'POST',body:JSON.stringify(requestData)});
+    if(recordedAudio){
+      const fd=new FormData();fd.append('audio',recordedAudio,'voice-message');fd.append('audio_token',d.audio_token);
+      const response=await fetch('/api/requests/'+encodeURIComponent(d.code)+'/audio',{method:'POST',body:fd});
+      let result={};try{result=await response.json()}catch(e){}
+      if(!response.ok)throw Error(result.error||'درخواست ثبت شد اما بارگذاری صدا انجام نشد. کد پیگیری: '+d.code);
+    }
+    msg(requestForm,'درخواست ثبت شد. کد پیگیری: '+d.code+' — '+(recordedAudio?'پیام صوتی شما نیز ارسال شد.':'کد را نگه دارید.'));
+    requestForm.reset();recordedAudio=null;if(deleteRec)deleteRec.disabled=true;
+    if(preview){preview.pause();preview.removeAttribute('src');preview.hidden=true}
+    if(recStatus)recStatus.textContent='حداکثر زمان ضبط: ۹۰ ثانیه؛ پیش از ارسال می‌توانید صدا را گوش کنید.';
+  }catch(x){msg(requestForm,x.message,true)}finally{button.disabled=false}
+});
+const feedbackType=$('#y1'), feedbackContact=$('#y3');
+const syncFeedbackContact=()=>{if(!feedbackType||!feedbackContact)return;const required=feedbackType.value==='شکایت';feedbackContact.required=required;feedbackContact.setAttribute('aria-required',String(required));};
+feedbackType?.addEventListener('change',syncFeedbackContact);syncFeedbackContact();
+// ضبط صدای پیشنهاد، انتقاد یا شکایت
+let feedbackAudio=null, feedbackRecorder=null, feedbackStream=null, feedbackChunks=[], feedbackTimer=null;
+const fbBox=$('[data-audio-box="feedback"]'), fbStart=fbBox?.querySelector('.record-start'), fbStop=fbBox?.querySelector('.record-stop'), fbDelete=fbBox?.querySelector('.record-delete'), fbPreview=fbBox?.querySelector('.record-preview'), fbStatus=fbBox?.querySelector('.record-status');
+fbStart?.addEventListener('click',async()=>{
+  try{
+    if(!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw Error('ضبط صدا در این مرورگر پشتیبانی نمی‌شود.');
+    if(feedbackAudio){feedbackAudio=null;fbPreview.pause();fbPreview.removeAttribute('src');fbPreview.hidden=true;fbDelete.disabled=true;}
+    feedbackStream=await navigator.mediaDevices.getUserMedia({audio:true});
+    const types=['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg'];
+    const mime=types.find(t=>MediaRecorder.isTypeSupported(t));
+    feedbackRecorder=new MediaRecorder(feedbackStream,mime?{mimeType:mime}:{});
+    feedbackChunks=[];
+    feedbackRecorder.ondataavailable=e=>{if(e.data.size)feedbackChunks.push(e.data)};
+    feedbackRecorder.onstop=()=>{
+      feedbackAudio=new Blob(feedbackChunks,{type:feedbackRecorder.mimeType||'audio/webm'});
+      fbPreview.src=URL.createObjectURL(feedbackAudio);fbPreview.hidden=false;
+      fbStatus.textContent='صدای شما ضبط شد. می‌توانید گوش کنید، حذف کنید یا با ضبط دوباره جایگزین کنید.';fbDelete.disabled=false;
+      feedbackStream?.getTracks().forEach(t=>t.stop());feedbackStream=null;
+    };
+    feedbackRecorder.start();fbStart.disabled=true;fbStop.disabled=false;
+    fbStatus.textContent='در حال ضبط… برای پایان، دکمه پایان ضبط را بزنید.';
+    feedbackTimer=setTimeout(()=>{if(feedbackRecorder?.state==='recording')feedbackRecorder.stop();fbStart.disabled=false;fbStop.disabled=true},90000);
+  }catch(e){fbStatus.textContent=e.message||'دسترسی به میکروفون ممکن نشد.';fbStart.disabled=false}
+});
+fbStop?.addEventListener('click',()=>{
+  clearTimeout(feedbackTimer);
+  if(feedbackRecorder?.state==='recording')feedbackRecorder.stop();
+  fbStart.disabled=false;fbStop.disabled=true;
+});
+fbDelete?.addEventListener('click',()=>{
+  feedbackAudio=null;
+  if(fbPreview){fbPreview.pause();fbPreview.removeAttribute('src');fbPreview.hidden=true}
+  fbDelete.disabled=true;
+  fbStatus.textContent='صدای ضبط‌شده حذف شد. می‌توانید دوباره ضبط کنید.';
+});
+const feedbackForm=$('#ff');
+feedbackForm?.addEventListener('submit',async e=>{
+  e.preventDefault();const button=feedbackForm.querySelector('[type=submit]');button.disabled=true;sayFeedback('در حال ارسال پیام…');
+  try{
+    const payload=data(feedbackForm);
+    if(!payload.message.trim()&&!feedbackAudio)throw Error('متن پیام یا صدای ضبط‌شده را وارد کنید.');
+    if(!payload.message.trim())payload.message='پیام صوتی مراجعه‌کننده (بدون متن تایپ‌شده)';
+    const result=await api('/api/feedback',{method:'POST',body:JSON.stringify(payload)});
+    if(feedbackAudio){
+      const fd=new FormData();fd.append('audio',feedbackAudio,'voice-message');fd.append('audio_token',result.audio_token);fd.append('feedback_id',result.feedback_id);
+      const response=await fetch('/api/feedback/audio',{method:'POST',body:fd});let uploaded={};try{uploaded=await response.json()}catch(e){}
+      if(!response.ok)throw Error(uploaded.error||'پیام ثبت شد اما بارگذاری صدا انجام نشد.');
+    }
+    sayFeedback('پیام شما ثبت شد. '+(feedbackAudio?'صدای شما نیز ارسال شد.':'سپاس از بازخورد شما.'));
+    feedbackForm.reset();feedbackAudio=null;if(fbDelete)fbDelete.disabled=true;
+    if(fbPreview){fbPreview.pause();fbPreview.removeAttribute('src');fbPreview.hidden=true}
+    if(fbStatus)fbStatus.textContent='حداکثر زمان ضبط: ۹۰ ثانیه؛ پیش از ارسال می‌توانید صدا را گوش کنید.';
+    syncFeedbackContact();
+  }catch(x){sayFeedback(x.message,true)}finally{button.disabled=false}
+});
+function sayFeedback(t,bad=false){const x=feedbackForm?.querySelector('.msg');if(x){x.textContent=t;x.className='msg '+(bad?'error':'success')}}
+bind('#fs','/api/survey',d=>({rating:d.rating,comment:d.comment}),()=>'نظر شما ثبت شد. سپاسگزاریم.');
+bind('#fa','/api/assistant',d=>({q:d.q}),d=>d.answer+' '+(d.note||''));
+const tf=$('#ft');if(tf)tf.addEventListener('submit',async e=>{e.preventDefault();try{const d=await api('/api/track/'+encodeURIComponent($('#t1').value.trim()));msg(tf,'وضعیت: '+d.status+(d.note?' — '+d.note:''))}catch(x){msg(tf,x.message,true)}});
+let loaded=false;async function guides(){const c=$('#gl');if(!c||loaded)return;c.textContent='در حال دریافت راهنما…';try{const a=await api('/api/guides');c.replaceChildren();a.forEach(g=>{const x=document.createElement('article'),h=document.createElement('h3'),p=document.createElement('p');x.className='box';h.textContent=g.title;p.textContent=g.body;x.append(h,p);c.append(x)});if(!a.length)c.textContent='راهنمایی ثبت نشده است.';loaded=true}catch(e){c.textContent=e.message}}
+
+// تبدیل گفتار فارسی به متن زنده؛ متن موقت و نهایی هنگام صحبت در کادر دیده می‌شود
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+const activeRecognitions = new WeakMap();
+$('[data-voice-for]').forEach(button=>{
+  button.addEventListener('click',()=>{
+    const target=document.getElementById(button.dataset.voiceFor);
+    const form=button.closest('form');
+    if(!target||!form)return;
+    const running=activeRecognitions.get(button);
+    if(running){
+      running.stop();
+      return;
+    }
+    if(!SpeechRecognition){
+      target.focus();
+      msg(form,'تشخیص گفتار مستقیم در این مرورگر در دسترس نیست. روی میکروفون صفحه‌کلید فارسی آیفون بزنید تا گفتار شما در همین کادر تایپ شود.',true);
+      return;
+    }
+    const recognition=new SpeechRecognition();
+    recognition.lang='fa-IR';
+    recognition.continuous=true;
+    recognition.interimResults=true;
+    recognition.maxAlternatives=1;
+    const original=target.value;
+    const separator=original.trim()?' ':'';
+    let finalText='';
+    button.disabled=false;
+    button.textContent='⏹ توقف تایپ با صدا';
+    activeRecognitions.set(button,recognition);
+    msg(form,'در حال شنیدن… صحبت کنید؛ متن هم‌زمان در کادر نوشته می‌شود.');
+    recognition.onresult=event=>{
+      let interimText='';
+      for(let i=event.resultIndex;i<event.results.length;i++){
+        const part=event.results[i][0].transcript;
+        if(event.results[i].isFinal) finalText+=part;
+        else interimText+=part;
+      }
+      target.value=original+separator+finalText+interimText;
+      target.dispatchEvent(new Event('input',{bubbles:true}));
+      target.dispatchEvent(new Event('change',{bubbles:true}));
+      msg(form,'گفتار شما در کادر نوشته می‌شود؛ برای پایان، دکمه توقف را بزنید.');
+    };
+    recognition.onerror=event=>{
+      const messages={
+        'not-allowed':'اجازه استفاده از میکروفون داده نشد. مجوز میکروفون Safari را بررسی کنید.',
+        'service-not-allowed':'سرویس تشخیص گفتار در این مرورگر در دسترس نیست.',
+        'no-speech':'صدایی دریافت نشد؛ دوباره شروع کنید و واضح صحبت کنید.',
+        'network':'برای تبدیل گفتار به متن، اتصال اینترنت لازم است.'
+      };
+      msg(form,messages[event.error]||'تشخیص گفتار با خطا روبه‌رو شد. دوباره تلاش کنید.',true);
+    };
+    recognition.onend=()=>{
+      activeRecognitions.delete(button);
+      button.textContent='🎙 شروع تایپ با صدا';
+      if(finalText.trim()) msg(form,'متن گفتار وارد شد؛ آن را بررسی و در صورت نیاز اصلاح کنید.');
+    };
+    try{recognition.start()}
+    catch(e){
+      activeRecognitions.delete(button);
+      button.textContent='🎙 شروع تایپ با صدا';
+      msg(form,'شروع تشخیص گفتار ممکن نشد. دوباره تلاش کنید.',true);
+    }
+  });
+});
+show('home');
+});
