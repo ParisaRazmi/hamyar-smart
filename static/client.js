@@ -58,7 +58,7 @@ requestForm?.addEventListener('submit',async e=>{
       if(!response.ok)throw Error(result.error||'درخواست ثبت شد اما بارگذاری صدا انجام نشد. کد پیگیری: '+d.code);
     }
     msg(requestForm,'درخواست ثبت شد. کد پیگیری: '+d.code+' — '+(recordedAudio?'پیام صوتی شما نیز ارسال شد.':'کد را نگه دارید.'));
-    if(recordedAudio) window.alert('ویس شما با موفقیت ارسال شد.');
+    if(recordedAudio) window.alert('ویس شما با موفقیت ارسال شد.\nکد پیگیری: '+d.code+'\nرمز اختصاصی حذف ویس: '+d.delete_code+'\nاین رمز را محرمانه نگه دارید؛ برای حذف دائمی ویس لازم است.');
     requestForm.reset();recordedAudio=null;if(deleteRec)deleteRec.disabled=true;if(reqConfirm)reqConfirm.hidden=true;if(reqCheck)reqCheck.checked=false;
     if(preview){preview.pause();preview.removeAttribute('src');preview.hidden=true}
     if(recStatus)recStatus.textContent='حداکثر زمان ضبط: ۹۰ ثانیه؛ پیش از ارسال می‌توانید صدا را گوش کنید.';
@@ -120,12 +120,26 @@ feedbackForm?.addEventListener('submit',async e=>{
       if(!response.ok)throw Error(uploaded.error||'پیام ثبت شد اما بارگذاری صدا انجام نشد.');
     }
     sayFeedback('پیام شما ثبت شد. '+(feedbackAudio?'صدای شما نیز ارسال شد.':'سپاس از بازخورد شما.'));
-    if(feedbackAudio) window.alert('ویس شما با موفقیت ارسال شد.');
+    if(feedbackAudio) window.alert('ویس شما با موفقیت ارسال شد.\nکد پیام: '+result.feedback_id+'\nرمز اختصاصی حذف ویس: '+result.delete_code+'\nاین رمز را محرمانه نگه دارید؛ برای حذف دائمی ویس لازم است.');
     feedbackForm.reset();feedbackAudio=null;if(fbDelete)fbDelete.disabled=true;if(fbConfirm)fbConfirm.hidden=true;if(fbCheck)fbCheck.checked=false;
     if(fbPreview){fbPreview.pause();fbPreview.removeAttribute('src');fbPreview.hidden=true}
     if(fbStatus)fbStatus.textContent='حداکثر زمان ضبط: ۹۰ ثانیه؛ پیش از ارسال می‌توانید صدا را گوش کنید.';
     syncFeedbackContact();
   }catch(x){sayFeedback(x.message,true)}finally{button.disabled=false}
+});
+const audioDeleteForm=$('#fad');
+audioDeleteForm?.addEventListener('submit',async e=>{
+  e.preventDefault();
+  const button=audioDeleteForm.querySelector('[type=submit]');
+  if(!window.confirm('آیا مطمئن هستید؟ فایل صوتی از فضای ذخیره‌سازی حذف می‌شود و این کار برگشت‌پذیر نیست.'))return;
+  button.disabled=true;msg(audioDeleteForm,'در حال حذف فایل صوتی…');
+  try{
+    const d=data(audioDeleteForm);
+    const result=await api('/api/audio/delete',{method:'POST',body:JSON.stringify(d)});
+    msg(audioDeleteForm,result.message||'فایل صوتی حذف شد.');
+    audioDeleteForm.reset();
+  }catch(x){msg(audioDeleteForm,x.message,true)}
+  finally{button.disabled=false}
 });
 function sayFeedback(t,bad=false){const x=feedbackForm?.querySelector('.msg');if(x){x.textContent=t;x.className='msg '+(bad?'error':'success')}}
 bind('#fs','/api/survey',d=>({rating:d.rating,comment:d.comment}),()=>'نظر شما ثبت شد. سپاسگزاریم.');
