@@ -55,7 +55,55 @@ requestForm?.addEventListener('submit',async e=>{
 const feedbackType=$('#y1'), feedbackContact=$('#y3');
 const syncFeedbackContact=()=>{if(!feedbackType||!feedbackContact)return;const required=feedbackType.value==='شکایت';feedbackContact.required=required;feedbackContact.setAttribute('aria-required',String(required));};
 feedbackType?.addEventListener('change',syncFeedbackContact);syncFeedbackContact();
-bind('#ff','/api/feedback',d=>d,()=>'پیام شما ثبت شد. سپاس از بازخورد شما.');
+// ضبط صدای پیشنهاد، انتقاد یا شکایت
+let feedbackAudio=null, feedbackRecorder=null, feedbackStream=null, feedbackChunks=[], feedbackTimer=null;
+const fbBox=$('[data-audio-box="feedback"]'), fbStart=fbBox?.querySelector('.record-start'), fbStop=fbBox?.querySelector('.record-stop'), fbPreview=fbBox?.querySelector('.record-preview'), fbStatus=fbBox?.querySelector('.record-status');
+fbStart?.addEventListener('click',async()=>{
+  try{
+    if(!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw Error('ضبط صدا در این مرورگر پشتیبانی نمی‌شود.');
+    feedbackStream=await navigator.mediaDevices.getUserMedia({audio:true});
+    const types=['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg'];
+    const mime=types.find(t=>MediaRecorder.isTypeSupported(t));
+    feedbackRecorder=new MediaRecorder(feedbackStream,mime?{mimeType:mime}:{});
+    feedbackChunks=[];
+    feedbackRecorder.ondataavailable=e=>{if(e.data.size)feedbackChunks.push(e.data)};
+    feedbackRecorder.onstop=()=>{
+      feedbackAudio=new Blob(feedbackChunks,{type:feedbackRecorder.mimeType||'audio/webm'});
+      fbPreview.src=URL.createObjectURL(feedbackAudio);fbPreview.hidden=false;
+      fbStatus.textContent='صدای شما ضبط شد. می‌توانید گوش کنید؛ سپس پیام را ارسال کنید.';
+      feedbackStream?.getTracks().forEach(t=>t.stop());feedbackStream=null;
+    };
+    feedbackRecorder.start();fbStart.disabled=true;fbStop.disabled=false;
+    fbStatus.textContent='در حال ضبط… برای پایان، دکمه پایان ضبط را بزنید.';
+    feedbackTimer=setTimeout(()=>{if(feedbackRecorder?.state==='recording')feedbackRecorder.stop();fbStart.disabled=false;fbStop.disabled=true},90000);
+  }catch(e){fbStatus.textContent=e.message||'دسترسی به میکروفون ممکن نشد.';fbStart.disabled=false}
+});
+fbStop?.addEventListener('click',()=>{
+  clearTimeout(feedbackTimer);
+  if(feedbackRecorder?.state==='recording')feedbackRecorder.stop();
+  fbStart.disabled=false;fbStop.disabled=true;
+});
+const feedbackForm=$('#ff');
+feedbackForm?.addEventListener('submit',async e=>{
+  e.preventDefault();const button=feedbackForm.querySelector('[type=submit]');button.disabled=true;sayFeedback('در حال ارسال پیام…');
+  try{
+    const payload=data(feedbackForm);
+    if(!payload.message.trim()&&!feedbackAudio)throw Error('متن پیام یا صدای ضبط‌شده را وارد کنید.');
+    if(!payload.message.trim())payload.message='پیام صوتی مراجعه‌کننده (بدون متن تایپ‌شده)';
+    const result=await api('/api/feedback',{method:'POST',body:JSON.stringify(payload)});
+    if(feedbackAudio){
+      const fd=new FormData();fd.append('audio',feedbackAudio,'voice-message');fd.append('audio_token',result.audio_token);fd.append('feedback_id',result.feedback_id);
+      const response=await fetch('/api/feedback/audio',{method:'POST',body:fd});let uploaded={};try{uploaded=await response.json()}catch(e){}
+      if(!response.ok)throw Error(uploaded.error||'پیام ثبت شد اما بارگذاری صدا انجام نشد.');
+    }
+    sayFeedback('پیام شما ثبت شد. '+(feedbackAudio?'صدای شما نیز ارسال شد.':'سپاس از بازخورد شما.'));
+    feedbackForm.reset();feedbackAudio=null;
+    if(fbPreview){fbPreview.pause();fbPreview.removeAttribute('src');fbPreview.hidden=true}
+    if(fbStatus)fbStatus.textContent='حداکثر زمان ضبط: ۹۰ ثانیه؛ پیش از ارسال می‌توانید صدا را گوش کنید.';
+    syncFeedbackContact();
+  }catch(x){sayFeedback(x.message,true)}finally{button.disabled=false}
+});
+function sayFeedback(t,bad=false){const x=feedbackForm?.querySelector('.msg');if(x){x.textContent=t;x.className='msg '+(bad?'error':'success')}}
 bind('#fs','/api/survey',d=>({rating:d.rating,comment:d.comment}),()=>'نظر شما ثبت شد. سپاسگزاریم.');
 bind('#fa','/api/assistant',d=>({q:d.q}),d=>d.answer+' '+(d.note||''));
 const tf=$('#ft');if(tf)tf.addEventListener('submit',async e=>{e.preventDefault();try{const d=await api('/api/track/'+encodeURIComponent($('#t1').value.trim()));msg(tf,'وضعیت: '+d.status+(d.note?' — '+d.note:''))}catch(x){msg(tf,x.message,true)}});
