@@ -47,6 +47,18 @@
     <label for="t1">کد پیگیری (مانند HM-123456)</label><input id="t1" name="code" required dir="ltr">
     <button class="btn blue" type="submit">پیگیری</button><div class="msg" role="status"></div>
   </form>
+  <div class="box">
+    <b>حذف پیام صوتی ارسال‌شده</b>
+    <p>اگر پس از ارسال پشیمان شدید، با کد مرجع و رمز حذف که هنگام ثبت پیام دریافت کردید، می‌توانید فایل صوتی را برای همیشه حذف کنید.</p>
+    <form id="fad">
+      <label for="ad-kind">نوع پیام</label>
+      <select id="ad-kind" name="kind" required><option value="request">درخواست</option><option value="feedback">پیشنهاد، انتقاد یا شکایت</option></select>
+      <label for="ad-ref">کد مرجع</label><input id="ad-ref" name="reference" required placeholder="کد پیگیری یا کد پیام">
+      <label for="ad-code">رمز حذف ویس</label><input id="ad-code" name="delete_code" required autocomplete="off">
+      <button class="btn red" type="submit">حذف دائمی ویس</button>
+      <div class="msg" role="status"></div>
+    </form>
+  </div>
 </section>
 
 <section class="p" id="fb" hidden>
