@@ -2,7 +2,7 @@
 import os, json, hmac, time, secrets, tempfile, threading
 from datetime import datetime
 from functools import wraps
-from flask import Flask, request, jsonify, session, render_template
+from flask import Flask, request, jsonify, session, render_template, send_file
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE, "data", "db.json")
@@ -11,6 +11,7 @@ FAILS = {}  # ip -> (count, first_time)
 
 app = Flask(__name__, template_folder=".")
 app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(24)
+app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
 PASSWORDS = {
     "admin": os.environ.get("ADMIN_PASSWORD", "admin-demo"),
@@ -89,6 +90,41 @@ def new_request():
         save(db)
     return jsonify(code=code)
 
+@app.post("/api/requests/<code>/audio")
+def upload_request_audio(code):
+    code = code.strip().upper()
+    audio = request.files.get("audio")
+    if not audio or not audio.filename:
+        return err("فایل صوتی دریافت نشد.")
+    mime = (audio.mimetype or "").lower().split(";")[0].strip()
+    allowed = {"audio/webm": ".webm", "audio/mp4": ".m4a", "audio/ogg": ".ogg", "audio/wav": ".wav", "audio/x-wav": ".wav", "audio/mpeg": ".mp3"}
+    ext = allowed.get(mime)
+    if not ext:
+        return err("قالب فایل صوتی پشتیبانی نمی‌شود.")
+    with LOCK:
+        db = load()
+        item = next((r for r in db["requests"] if r["code"] == code), None)
+        if not item:
+            return err("درخواست پیدا نشد.", 404)
+        audio_dir = os.path.join(BASE, "data", "audio")
+        os.makedirs(audio_dir, exist_ok=True)
+        filename = secrets.token_hex(16) + ext
+        audio.save(os.path.join(audio_dir, filename))
+        item["audio_file"] = filename
+        item["audio_type"] = mime
+        save(db)
+    return jsonify(ok=True)
+
+@app.get("/api/admin/requests/<code>/audio")
+@role_required("admin", "expert")
+def admin_request_audio(code):
+    item = next((r for r in load()["requests"] if r["code"] == code.strip().upper()), None)
+    if not item or not item.get("audio_file"):
+        return err("فایل صوتی برای این درخواست وجود ندارد.", 404)
+    path = os.path.join(BASE, "data", "audio", os.path.basename(item["audio_file"]))
+    if not os.path.isfile(path):
+        return err("فایل صوتی در دسترس نیست؛ ممکن است فضای موقت سرور پاک شده باشد.", 404)
+    return send_file(path, mimetype=item.get("audio_type", "application/octet-stream"), as_attachment=False)
 @app.get("/api/track/<code>")
 def track(code):
     for r in load()["requests"]:
@@ -168,7 +204,10 @@ def me():
 @app.get("/api/admin/requests")
 @role_required("admin", "expert")
 def a_requests():
-    return jsonify(load()["requests"][::-1])
+    rows = load()["requests"][::-1]
+    for row in rows:
+        row["has_audio"] = bool(row.get("audio_file"))
+    return jsonify(rows)
 
 @app.patch("/api/admin/requests/<code>")
 @role_required("admin", "expert")
