@@ -41,7 +41,7 @@ requestForm?.addEventListener('submit',async e=>{
   try{
     const d=await api('/api/requests',{method:'POST',body:JSON.stringify(data(requestForm))});
     if(recordedAudio){
-      const fd=new FormData();fd.append('audio',recordedAudio,'voice-message');
+      const fd=new FormData();fd.append('audio',recordedAudio,'voice-message');fd.append('audio_token',d.audio_token);
       const response=await fetch('/api/requests/'+encodeURIComponent(d.code)+'/audio',{method:'POST',body:fd});
       let result={};try{result=await response.json()}catch(e){}
       if(!response.ok)throw Error(result.error||'درخواست ثبت شد اما بارگذاری صدا انجام نشد. کد پیگیری: '+d.code);
