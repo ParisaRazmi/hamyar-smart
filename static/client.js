@@ -9,11 +9,11 @@ const bind=(id,url,make,ok)=>{const f=$(id);if(!f)return;f.addEventListener('sub
 (async()=>{try{const d=await api('/api/meta');const a=$('.aud'),t=$('.fbt');if(a){a.add(new Option('انتخاب کنید',''));d.audiences.forEach(v=>a.add(new Option(v,v)))}if(t){t.add(new Option('انتخاب کنید',''));d.fb_types.forEach(v=>t.add(new Option(v,v)))}}catch(e){console.error(e)}})();
 // ضبط و ارسال اختیاری پیام صوتی برای مراجعه‌کننده
 let recordedAudio=null, recorder=null, recorderStream=null, recorderChunks=[], recordTimer=null;
-const recordBox=$('.record-box'), startRec=recordBox?.querySelector('.record-start'), stopRec=recordBox?.querySelector('.record-stop'), preview=recordBox?.querySelector('.record-preview'), recStatus=recordBox?.querySelector('.record-status');
+const recordBox=$('#fr .record-box'), startRec=recordBox?.querySelector('.record-start'), stopRec=recordBox?.querySelector('.record-stop'), deleteRec=recordBox?.querySelector('.record-delete'), preview=recordBox?.querySelector('.record-preview'), recStatus=recordBox?.querySelector('.record-status');
 startRec?.addEventListener('click',async()=>{
   try{
     if(!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw Error('ضبط صدا در این مرورگر پشتیبانی نمی‌شود.');
-    recorderStream=await navigator.mediaDevices.getUserMedia({audio:true});
+    if(recordedAudio){recordedAudio=null;preview.pause();preview.removeAttribute('src');preview.hidden=true;deleteRec.disabled=true;}\n    recorderStream=await navigator.mediaDevices.getUserMedia({audio:true});
     const types=['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg'];
     const mime=types.find(t=>MediaRecorder.isTypeSupported(t));
     recorder=new MediaRecorder(recorderStream,mime?{mimeType:mime}:{});
@@ -22,7 +22,7 @@ startRec?.addEventListener('click',async()=>{
     recorder.onstop=()=>{
       recordedAudio=new Blob(recorderChunks,{type:recorder.mimeType||'audio/webm'});
       preview.src=URL.createObjectURL(recordedAudio);preview.hidden=false;
-      recStatus.textContent='صدای شما ضبط شد. می‌توانید گوش کنید؛ سپس درخواست را ارسال کنید.';
+      recStatus.textContent='صدای شما ضبط شد. می‌توانید گوش کنید، حذف کنید یا با ضبط دوباره جایگزین کنید.';deleteRec.disabled=false;
       recorderStream?.getTracks().forEach(t=>t.stop());recorderStream=null;
     };
     recorder.start();startRec.disabled=true;stopRec.disabled=false;
@@ -57,11 +57,11 @@ const syncFeedbackContact=()=>{if(!feedbackType||!feedbackContact)return;const r
 feedbackType?.addEventListener('change',syncFeedbackContact);syncFeedbackContact();
 // ضبط صدای پیشنهاد، انتقاد یا شکایت
 let feedbackAudio=null, feedbackRecorder=null, feedbackStream=null, feedbackChunks=[], feedbackTimer=null;
-const fbBox=$('[data-audio-box="feedback"]'), fbStart=fbBox?.querySelector('.record-start'), fbStop=fbBox?.querySelector('.record-stop'), fbPreview=fbBox?.querySelector('.record-preview'), fbStatus=fbBox?.querySelector('.record-status');
+const fbBox=$('[data-audio-box="feedback"]'), fbStart=fbBox?.querySelector('.record-start'), fbStop=fbBox?.querySelector('.record-stop'), fbDelete=fbBox?.querySelector('.record-delete'), fbPreview=fbBox?.querySelector('.record-preview'), fbStatus=fbBox?.querySelector('.record-status');
 fbStart?.addEventListener('click',async()=>{
   try{
     if(!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw Error('ضبط صدا در این مرورگر پشتیبانی نمی‌شود.');
-    feedbackStream=await navigator.mediaDevices.getUserMedia({audio:true});
+    if(feedbackAudio){feedbackAudio=null;fbPreview.pause();fbPreview.removeAttribute('src');fbPreview.hidden=true;fbDelete.disabled=true;}\n    feedbackStream=await navigator.mediaDevices.getUserMedia({audio:true});
     const types=['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg'];
     const mime=types.find(t=>MediaRecorder.isTypeSupported(t));
     feedbackRecorder=new MediaRecorder(feedbackStream,mime?{mimeType:mime}:{});
@@ -70,7 +70,7 @@ fbStart?.addEventListener('click',async()=>{
     feedbackRecorder.onstop=()=>{
       feedbackAudio=new Blob(feedbackChunks,{type:feedbackRecorder.mimeType||'audio/webm'});
       fbPreview.src=URL.createObjectURL(feedbackAudio);fbPreview.hidden=false;
-      fbStatus.textContent='صدای شما ضبط شد. می‌توانید گوش کنید؛ سپس پیام را ارسال کنید.';
+      fbStatus.textContent='صدای شما ضبط شد. می‌توانید گوش کنید، حذف کنید یا با ضبط دوباره جایگزین کنید.';fbDelete.disabled=false;
       feedbackStream?.getTracks().forEach(t=>t.stop());feedbackStream=null;
     };
     feedbackRecorder.start();fbStart.disabled=true;fbStop.disabled=false;
