@@ -7,7 +7,51 @@ $$('nav button[data-t]').forEach(b=>b.addEventListener('click',()=>show(b.datase
 const data=f=>Object.fromEntries(new FormData(f).entries());
 const bind=(id,url,make,ok)=>{const f=$(id);if(!f)return;f.addEventListener('submit',async e=>{e.preventDefault();const b=f.querySelector('[type=submit]');if(b)b.disabled=true;msg(f,'در حال ارسال…');try{const d=await api(url,{method:'POST',body:JSON.stringify(make(data(f)))});msg(f,ok(d));f.reset()}catch(x){msg(f,x.message,true)}finally{if(b)b.disabled=false}})};
 (async()=>{try{const d=await api('/api/meta');const a=$('.aud'),t=$('.fbt');if(a){a.add(new Option('انتخاب کنید',''));d.audiences.forEach(v=>a.add(new Option(v,v)))}if(t){t.add(new Option('انتخاب کنید',''));d.fb_types.forEach(v=>t.add(new Option(v,v)))}}catch(e){console.error(e)}})();
-bind('#fr','/api/requests',d=>d,d=>'درخواست ثبت شد. کد پیگیری: '+d.code+' — این کد را نگه دارید.');
+// ضبط و ارسال اختیاری پیام صوتی برای مراجعه‌کننده
+let recordedAudio=null, recorder=null, recorderStream=null, recorderChunks=[], recordTimer=null;
+const recordBox=$('.record-box'), startRec=recordBox?.querySelector('.record-start'), stopRec=recordBox?.querySelector('.record-stop'), preview=recordBox?.querySelector('.record-preview'), recStatus=recordBox?.querySelector('.record-status');
+startRec?.addEventListener('click',async()=>{
+  try{
+    if(!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw Error('ضبط صدا در این مرورگر پشتیبانی نمی‌شود.');
+    recorderStream=await navigator.mediaDevices.getUserMedia({audio:true});
+    const types=['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg'];
+    const mime=types.find(t=>MediaRecorder.isTypeSupported(t));
+    recorder=new MediaRecorder(recorderStream,mime?{mimeType:mime}:{});
+    recorderChunks=[];
+    recorder.ondataavailable=e=>{if(e.data.size)recorderChunks.push(e.data)};
+    recorder.onstop=()=>{
+      recordedAudio=new Blob(recorderChunks,{type:recorder.mimeType||'audio/webm'});
+      preview.src=URL.createObjectURL(recordedAudio);preview.hidden=false;
+      recStatus.textContent='صدای شما ضبط شد. می‌توانید گوش کنید؛ سپس درخواست را ارسال کنید.';
+      recorderStream?.getTracks().forEach(t=>t.stop());recorderStream=null;
+    };
+    recorder.start();startRec.disabled=true;stopRec.disabled=false;
+    recStatus.textContent='در حال ضبط… برای پایان، دکمه پایان ضبط را بزنید.';
+    recordTimer=setTimeout(()=>{if(recorder?.state==='recording')recorder.stop();startRec.disabled=false;stopRec.disabled=true},90000);
+  }catch(e){recStatus.textContent=e.message||'دسترسی به میکروفون ممکن نشد.';startRec.disabled=false}
+});
+stopRec?.addEventListener('click',()=>{
+  clearTimeout(recordTimer);
+  if(recorder?.state==='recording')recorder.stop();
+  startRec.disabled=false;stopRec.disabled=true;
+});
+const requestForm=$('#fr');
+requestForm?.addEventListener('submit',async e=>{
+  e.preventDefault();const button=requestForm.querySelector('[type=submit]');button.disabled=true;msg(requestForm,'در حال ثبت درخواست…');
+  try{
+    const d=await api('/api/requests',{method:'POST',body:JSON.stringify(data(requestForm))});
+    if(recordedAudio){
+      const fd=new FormData();fd.append('audio',recordedAudio,'voice-message');
+      const response=await fetch('/api/requests/'+encodeURIComponent(d.code)+'/audio',{method:'POST',body:fd});
+      let result={};try{result=await response.json()}catch(e){}
+      if(!response.ok)throw Error(result.error||'درخواست ثبت شد اما بارگذاری صدا انجام نشد. کد پیگیری: '+d.code);
+    }
+    msg(requestForm,'درخواست ثبت شد. کد پیگیری: '+d.code+' — '+(recordedAudio?'پیام صوتی شما نیز ارسال شد.':'کد را نگه دارید.'));
+    requestForm.reset();recordedAudio=null;
+    if(preview){preview.pause();preview.removeAttribute('src');preview.hidden=true}
+    if(recStatus)recStatus.textContent='حداکثر زمان ضبط: ۹۰ ثانیه؛ پیش از ارسال می‌توانید صدا را گوش کنید.';
+  }catch(x){msg(requestForm,x.message,true)}finally{button.disabled=false}
+});
 bind('#ff','/api/feedback',d=>d,()=>'پیام شما ثبت شد. سپاس از بازخورد شما.');
 bind('#fs','/api/survey',d=>({rating:d.rating,comment:d.comment}),()=>'نظر شما ثبت شد. سپاسگزاریم.');
 bind('#fa','/api/assistant',d=>({q:d.q}),d=>d.answer+' '+(d.note||''));
