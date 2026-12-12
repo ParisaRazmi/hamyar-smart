@@ -83,17 +83,20 @@ def new_request():
     with LOCK:
         db = load()
         code = "HM-" + "".join(secrets.choice("0123456789") for _ in range(6))
+        audio_token = secrets.token_urlsafe(32)
         db["requests"].append({"code": code, "name": name, "audience": aud,
             "subject": txt(d.get("subject"), 120), "message": msg,
             "contact": txt(d.get("contact"), 60), "status": STATUSES[0],
+            "audio_token_hash": hmac.new(app.secret_key.encode(), audio_token.encode(), "sha256").hexdigest(),
             "note": "", "created": now(), "updated": now()})
         save(db)
-    return jsonify(code=code)
+    return jsonify(code=code, audio_token=audio_token)
 
 @app.post("/api/requests/<code>/audio")
 def upload_request_audio(code):
     code = code.strip().upper()
     audio = request.files.get("audio")
+    supplied_token = request.form.get("audio_token", "")
     if not audio or not audio.filename:
         return err("فایل صوتی دریافت نشد.")
     mime = (audio.mimetype or "").lower().split(";")[0].strip()
@@ -106,6 +109,12 @@ def upload_request_audio(code):
         item = next((r for r in db["requests"] if r["code"] == code), None)
         if not item:
             return err("درخواست پیدا نشد.", 404)
+        expected = item.get("audio_token_hash", "")
+        actual = hmac.new(app.secret_key.encode(), supplied_token.encode(), "sha256").hexdigest()
+        if not expected or not hmac.compare_digest(expected, actual):
+            return err("اجازه بارگذاری صدا معتبر نیست.", 403)
+        if item.get("audio_file"):
+            return err("برای این درخواست قبلاً پیام صوتی ثبت شده است.")
         audio_dir = os.path.join(BASE, "data", "audio")
         os.makedirs(audio_dir, exist_ok=True)
         filename = secrets.token_hex(16) + ext
