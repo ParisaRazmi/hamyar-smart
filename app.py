@@ -129,13 +129,18 @@ def upload_request_audio(code):
 @app.get("/api/admin/requests/<code>/audio")
 @role_required("admin", "expert")
 def admin_request_audio(code):
-    item = next((r for r in load()["requests"] if r["code"] == code.strip().upper()), None)
-    if not item or not item.get("audio_file"):
-        return err("فایل صوتی برای این درخواست وجود ندارد.", 404)
-    path = os.path.join(BASE, "data", "audio", os.path.basename(item["audio_file"]))
-    if not os.path.isfile(path):
-        return err("فایل صوتی در دسترس نیست؛ ممکن است فضای موقت سرور پاک شده باشد.", 404)
-    return send_file(path, mimetype=item.get("audio_type", "application/octet-stream"), as_attachment=False)
+    with LOCK:
+        db = load()
+        item = next((r for r in db["requests"] if r["code"] == code.strip().upper()), None)
+        if not item or not item.get("audio_file"):
+            return err("فایل صوتی برای این درخواست وجود ندارد.", 404)
+        path = os.path.join(BASE, "data", "audio", os.path.basename(item["audio_file"]))
+        if not os.path.isfile(path):
+            return err("فایل صوتی در دسترس نیست؛ ممکن است فضای موقت سرور پاک شده باشد.", 404)
+        item.setdefault("audio_viewed_at", now())
+        save(db)
+        mime = item.get("audio_type", "application/octet-stream")
+    return send_file(path, mimetype=mime, as_attachment=False)
 @app.get("/api/track/<code>")
 def track(code):
     for r in load()["requests"]:
@@ -213,6 +218,8 @@ def delete_submitted_audio():
         actual = hashlib.sha256(delete_code.encode()).hexdigest()
         if not expected or not hmac.compare_digest(expected, actual):
             return err("رمز حذف صحیح نیست.", 403)
+        if item.get("audio_viewed_at"):
+            return err("این پیام صوتی توسط مرجع مشاهده شده است و دیگر امکان حذف آن وجود ندارد.", 409)
         filename = item.get("audio_file")
         if not filename:
             return err("برای این پیام فایل صوتی فعالی وجود ندارد.", 404)
@@ -233,13 +240,18 @@ def delete_submitted_audio():
 @app.get("/api/admin/feedback/<feedback_id>/audio")
 @role_required("admin", "expert")
 def admin_feedback_audio(feedback_id):
-    item = next((r for r in load()["feedback"] if r.get("id") == feedback_id), None)
-    if not item or not item.get("audio_file"):
-        return err("فایل صوتی برای این پیام وجود ندارد.", 404)
-    path = os.path.join(BASE, "data", "audio", os.path.basename(item["audio_file"]))
-    if not os.path.isfile(path):
-        return err("فایل صوتی در دسترس نیست؛ ممکن است فضای موقت سرور پاک شده باشد.", 404)
-    return send_file(path, mimetype=item.get("audio_type", "application/octet-stream"), as_attachment=False)
+    with LOCK:
+        db = load()
+        item = next((r for r in db["feedback"] if r.get("id") == feedback_id), None)
+        if not item or not item.get("audio_file"):
+            return err("فایل صوتی برای این پیام وجود ندارد.", 404)
+        path = os.path.join(BASE, "data", "audio", os.path.basename(item["audio_file"]))
+        if not os.path.isfile(path):
+            return err("فایل صوتی در دسترس نیست؛ ممکن است فضای موقت سرور پاک شده باشد.", 404)
+        item.setdefault("audio_viewed_at", now())
+        save(db)
+        mime = item.get("audio_type", "application/octet-stream")
+    return send_file(path, mimetype=mime, as_attachment=False)
 
 @app.post("/api/survey")
 def survey():
@@ -304,6 +316,7 @@ def a_requests():
     rows = load()["requests"][::-1]
     for row in rows:
         row["has_audio"] = bool(row.get("audio_file"))
+        row["audio_viewed"] = bool(row.get("audio_viewed_at"))
     return jsonify(rows)
 
 @app.patch("/api/admin/requests/<code>")
