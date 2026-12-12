@@ -13,7 +13,8 @@ const recordBox=$('#fr .record-box'), startRec=recordBox?.querySelector('.record
 startRec?.addEventListener('click',async()=>{
   try{
     if(!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw Error('ضبط صدا در این مرورگر پشتیبانی نمی‌شود.');
-    if(recordedAudio){recordedAudio=null;preview.pause();preview.removeAttribute('src');preview.hidden=true;deleteRec.disabled=true;}\n    recorderStream=await navigator.mediaDevices.getUserMedia({audio:true});
+    if(recordedAudio){recordedAudio=null;preview.pause();preview.removeAttribute('src');preview.hidden=true;deleteRec.disabled=true;}
+    recorderStream=await navigator.mediaDevices.getUserMedia({audio:true});
     const types=['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg'];
     const mime=types.find(t=>MediaRecorder.isTypeSupported(t));
     recorder=new MediaRecorder(recorderStream,mime?{mimeType:mime}:{});
@@ -61,7 +62,8 @@ const fbBox=$('[data-audio-box="feedback"]'), fbStart=fbBox?.querySelector('.rec
 fbStart?.addEventListener('click',async()=>{
   try{
     if(!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw Error('ضبط صدا در این مرورگر پشتیبانی نمی‌شود.');
-    if(feedbackAudio){feedbackAudio=null;fbPreview.pause();fbPreview.removeAttribute('src');fbPreview.hidden=true;fbDelete.disabled=true;}\n    feedbackStream=await navigator.mediaDevices.getUserMedia({audio:true});
+    if(feedbackAudio){feedbackAudio=null;fbPreview.pause();fbPreview.removeAttribute('src');fbPreview.hidden=true;fbDelete.disabled=true;}
+    feedbackStream=await navigator.mediaDevices.getUserMedia({audio:true});
     const types=['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg'];
     const mime=types.find(t=>MediaRecorder.isTypeSupported(t));
     feedbackRecorder=new MediaRecorder(feedbackStream,mime?{mimeType:mime}:{});
