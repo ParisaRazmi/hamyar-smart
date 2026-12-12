@@ -284,7 +284,10 @@ def a_status(code):
 @app.get("/api/admin/feedback")
 @role_required("admin", "expert")
 def a_feedback():
-    return jsonify(load()["feedback"][::-1])
+    rows = load()["feedback"][::-1]
+    for row in rows:
+        row["has_audio"] = bool(row.get("audio_file"))
+    return jsonify(rows)
 
 @app.get("/api/admin/report")
 @role_required("admin", "expert")
