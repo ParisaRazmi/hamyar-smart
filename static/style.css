@@ -42,3 +42,6 @@ small,.note{color:#5a6475;font-size:.85rem}
 .record-actions button:disabled{opacity:.5}
 .record-preview{display:block;width:100%;margin:10px 0}
 #rqt audio{display:block;width:100%;max-width:420px;margin:12px 0}
+
+.audience-list{margin:8px 0 0;padding-right:24px;line-height:2.1}
+.audience-list li{padding:2px 0}
