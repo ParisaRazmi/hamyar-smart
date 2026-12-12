@@ -144,12 +144,15 @@ def track(code):
 @app.post("/api/feedback")
 def feedback():
     d = request.get_json(silent=True) or {}
+    contact = txt(d.get("contact"), 60)
     if d.get("type") not in FB_TYPES or not txt(d.get("message"), 2000):
         return err("نوع پیام و متن آن را وارد کنید.")
+    if d.get("type") == "شکایت" and len(contact) < 7:
+        return err("برای ثبت شکایت، شماره همراه معتبر را وارد کنید.")
     with LOCK:
         db = load()
         db["feedback"].append({"type": d["type"], "message": txt(d["message"], 2000),
-                               "contact": txt(d.get("contact"), 60), "created": now()})
+                               "contact": contact, "created": now()})
         save(db)
     return jsonify(ok=True)
 
