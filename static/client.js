@@ -58,6 +58,7 @@ requestForm?.addEventListener('submit',async e=>{
       if(!response.ok)throw Error(result.error||'درخواست ثبت شد اما بارگذاری صدا انجام نشد. کد پیگیری: '+d.code);
     }
     msg(requestForm,'درخواست ثبت شد. کد پیگیری: '+d.code+' — '+(recordedAudio?'پیام صوتی شما نیز ارسال شد.':'کد را نگه دارید.'));
+    if(recordedAudio) window.alert('ویس شما با موفقیت ارسال شد.');
     requestForm.reset();recordedAudio=null;if(deleteRec)deleteRec.disabled=true;if(reqConfirm)reqConfirm.hidden=true;if(reqCheck)reqCheck.checked=false;
     if(preview){preview.pause();preview.removeAttribute('src');preview.hidden=true}
     if(recStatus)recStatus.textContent='حداکثر زمان ضبط: ۹۰ ثانیه؛ پیش از ارسال می‌توانید صدا را گوش کنید.';
@@ -119,6 +120,7 @@ feedbackForm?.addEventListener('submit',async e=>{
       if(!response.ok)throw Error(uploaded.error||'پیام ثبت شد اما بارگذاری صدا انجام نشد.');
     }
     sayFeedback('پیام شما ثبت شد. '+(feedbackAudio?'صدای شما نیز ارسال شد.':'سپاس از بازخورد شما.'));
+    if(feedbackAudio) window.alert('ویس شما با موفقیت ارسال شد.');
     feedbackForm.reset();feedbackAudio=null;if(fbDelete)fbDelete.disabled=true;if(fbConfirm)fbConfirm.hidden=true;if(fbCheck)fbCheck.checked=false;
     if(fbPreview){fbPreview.pause();fbPreview.removeAttribute('src');fbPreview.hidden=true}
     if(fbStatus)fbStatus.textContent='حداکثر زمان ضبط: ۹۰ ثانیه؛ پیش از ارسال می‌توانید صدا را گوش کنید.';
