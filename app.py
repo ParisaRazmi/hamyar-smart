@@ -1,5 +1,5 @@
 # همیار هوشمند سازمان تأمین اجتماعی - سرور Flask (نسخه آزمایشی)
-import os, json, hmac, time, secrets, tempfile, threading
+import os, json, hmac, hashlib, time, secrets, tempfile, threading
 from datetime import datetime
 from functools import wraps
 from flask import Flask, request, jsonify, session, render_template, send_file
@@ -84,12 +84,12 @@ def new_request():
         db = load()
         code = "HM-" + "".join(secrets.choice("0123456789") for _ in range(6))
         audio_token = secrets.token_urlsafe(32)
-        delete_code = secrets.token_urlsafe(9)
+        delete_code = secrets.token_urlsafe(16)
         db["requests"].append({"code": code, "name": name, "audience": aud,
             "subject": txt(d.get("subject"), 120), "message": msg,
             "contact": txt(d.get("contact"), 60), "status": STATUSES[0],
             "audio_token_hash": hmac.new(app.secret_key.encode(), audio_token.encode(), "sha256").hexdigest(),
-            "audio_delete_hash": hmac.new(app.secret_key.encode(), delete_code.encode(), "sha256").hexdigest(),
+            "audio_delete_hash": hashlib.sha256(delete_code.encode()).hexdigest(),
             "note": "", "created": now(), "updated": now()})
         save(db)
     return jsonify(code=code, audio_token=audio_token, delete_code=delete_code)
@@ -154,12 +154,12 @@ def feedback():
     with LOCK:
         db = load()
         audio_token = secrets.token_urlsafe(32)
-        delete_code = secrets.token_urlsafe(9)
+        delete_code = secrets.token_urlsafe(16)
         feedback_id = "FB-" + secrets.token_hex(4).upper()
         db["feedback"].append({"id": feedback_id, "type": d["type"], "message": txt(d.get("message"), 2000),
                                "contact": contact, "created": now(),
                                "audio_token_hash": hmac.new(app.secret_key.encode(), audio_token.encode(), "sha256").hexdigest(),
-                               "audio_delete_hash": hmac.new(app.secret_key.encode(), delete_code.encode(), "sha256").hexdigest()})
+                               "audio_delete_hash": hashlib.sha256(delete_code.encode()).hexdigest()})
         save(db)
     return jsonify(ok=True, audio_token=audio_token, feedback_id=feedback_id, delete_code=delete_code)
 
@@ -210,7 +210,7 @@ def delete_submitted_audio():
         if not item:
             return err("پیامی با این کد پیدا نشد.", 404)
         expected = item.get("audio_delete_hash", "")
-        actual = hmac.new(app.secret_key.encode(), delete_code.encode(), "sha256").hexdigest()
+        actual = hashlib.sha256(delete_code.encode()).hexdigest()
         if not expected or not hmac.compare_digest(expected, actual):
             return err("رمز حذف صحیح نیست.", 403)
         filename = item.get("audio_file")
