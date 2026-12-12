@@ -36,6 +36,12 @@ stopRec?.addEventListener('click',()=>{
   if(recorder?.state==='recording')recorder.stop();
   startRec.disabled=false;stopRec.disabled=true;
 });
+deleteRec?.addEventListener('click',()=>{
+  recordedAudio=null;
+  if(preview){preview.pause();preview.removeAttribute('src');preview.hidden=true}
+  deleteRec.disabled=true;
+  recStatus.textContent='صدای ضبط‌شده حذف شد. می‌توانید دوباره ضبط کنید.';
+});
 const requestForm=$('#fr');
 requestForm?.addEventListener('submit',async e=>{
   e.preventDefault();const button=requestForm.querySelector('[type=submit]');button.disabled=true;msg(requestForm,'در حال ثبت درخواست…');
