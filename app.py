@@ -151,10 +151,55 @@ def feedback():
         return err("برای ثبت شکایت، شماره همراه معتبر را وارد کنید.")
     with LOCK:
         db = load()
-        db["feedback"].append({"type": d["type"], "message": txt(d["message"], 2000),
-                               "contact": contact, "created": now()})
+        audio_token = secrets.token_urlsafe(32)
+        feedback_id = secrets.token_hex(12)
+        db["feedback"].append({"id": feedback_id, "type": d["type"], "message": txt(d.get("message"), 2000),
+                               "contact": contact, "created": now(),
+                               "audio_token_hash": hmac.new(app.secret_key.encode(), audio_token.encode(), "sha256").hexdigest()})
+        save(db)
+    return jsonify(ok=True, audio_token=audio_token, feedback_id=feedback_id)
+
+@app.post("/api/feedback/audio")
+def upload_feedback_audio():
+    audio = request.files.get("audio")
+    supplied_token = request.form.get("audio_token", "")
+    if not audio or not audio.filename:
+        return err("فایل صوتی دریافت نشد.")
+    mime = (audio.mimetype or "").lower().split(";")[0].strip()
+    allowed = {"audio/webm": ".webm", "audio/mp4": ".m4a", "audio/ogg": ".ogg", "audio/wav": ".wav", "audio/x-wav": ".wav", "audio/mpeg": ".mp3"}
+    ext = allowed.get(mime)
+    if not ext:
+        return err("قالب فایل صوتی پشتیبانی نمی‌شود.")
+    with LOCK:
+        db = load()
+        item = next((r for r in db["feedback"] if r.get("id") == request.form.get("feedback_id")), None)
+        if not item:
+            return err("پیام پیدا نشد.", 404)
+        expected = item.get("audio_token_hash", "")
+        actual = hmac.new(app.secret_key.encode(), supplied_token.encode(), "sha256").hexdigest()
+        if not expected or not hmac.compare_digest(expected, actual):
+            return err("اجازه بارگذاری صدا معتبر نیست.", 403)
+        if item.get("audio_file"):
+            return err("برای این پیام قبلاً فایل صوتی ثبت شده است.")
+        audio_dir = os.path.join(BASE, "data", "audio")
+        os.makedirs(audio_dir, exist_ok=True)
+        filename = secrets.token_hex(16) + ext
+        audio.save(os.path.join(audio_dir, filename))
+        item["audio_file"] = filename
+        item["audio_type"] = mime
         save(db)
     return jsonify(ok=True)
+
+@app.get("/api/admin/feedback/<feedback_id>/audio")
+@role_required("admin", "expert")
+def admin_feedback_audio(feedback_id):
+    item = next((r for r in load()["feedback"] if r.get("id") == feedback_id), None)
+    if not item or not item.get("audio_file"):
+        return err("فایل صوتی برای این پیام وجود ندارد.", 404)
+    path = os.path.join(BASE, "data", "audio", os.path.basename(item["audio_file"]))
+    if not os.path.isfile(path):
+        return err("فایل صوتی در دسترس نیست؛ ممکن است فضای موقت سرور پاک شده باشد.", 404)
+    return send_file(path, mimetype=item.get("audio_type", "application/octet-stream"), as_attachment=False)
 
 @app.post("/api/survey")
 def survey():
