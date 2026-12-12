@@ -48,7 +48,7 @@ requestForm?.addEventListener('submit',async e=>{
       if(!response.ok)throw Error(result.error||'درخواست ثبت شد اما بارگذاری صدا انجام نشد. کد پیگیری: '+d.code);
     }
     msg(requestForm,'درخواست ثبت شد. کد پیگیری: '+d.code+' — '+(recordedAudio?'پیام صوتی شما نیز ارسال شد.':'کد را نگه دارید.'));
-    requestForm.reset();recordedAudio=null;
+    requestForm.reset();recordedAudio=null;if(deleteRec)deleteRec.disabled=true;
     if(preview){preview.pause();preview.removeAttribute('src');preview.hidden=true}
     if(recStatus)recStatus.textContent='حداکثر زمان ضبط: ۹۰ ثانیه؛ پیش از ارسال می‌توانید صدا را گوش کنید.';
   }catch(x){msg(requestForm,x.message,true)}finally{button.disabled=false}
@@ -85,6 +85,12 @@ fbStop?.addEventListener('click',()=>{
   if(feedbackRecorder?.state==='recording')feedbackRecorder.stop();
   fbStart.disabled=false;fbStop.disabled=true;
 });
+fbDelete?.addEventListener('click',()=>{
+  feedbackAudio=null;
+  if(fbPreview){fbPreview.pause();fbPreview.removeAttribute('src');fbPreview.hidden=true}
+  fbDelete.disabled=true;
+  fbStatus.textContent='صدای ضبط‌شده حذف شد. می‌توانید دوباره ضبط کنید.';
+});
 const feedbackForm=$('#ff');
 feedbackForm?.addEventListener('submit',async e=>{
   e.preventDefault();const button=feedbackForm.querySelector('[type=submit]');button.disabled=true;sayFeedback('در حال ارسال پیام…');
@@ -99,7 +105,7 @@ feedbackForm?.addEventListener('submit',async e=>{
       if(!response.ok)throw Error(uploaded.error||'پیام ثبت شد اما بارگذاری صدا انجام نشد.');
     }
     sayFeedback('پیام شما ثبت شد. '+(feedbackAudio?'صدای شما نیز ارسال شد.':'سپاس از بازخورد شما.'));
-    feedbackForm.reset();feedbackAudio=null;
+    feedbackForm.reset();feedbackAudio=null;if(fbDelete)fbDelete.disabled=true;
     if(fbPreview){fbPreview.pause();fbPreview.removeAttribute('src');fbPreview.hidden=true}
     if(fbStatus)fbStatus.textContent='حداکثر زمان ضبط: ۹۰ ثانیه؛ پیش از ارسال می‌توانید صدا را گوش کنید.';
     syncFeedbackContact();
@@ -111,34 +117,68 @@ bind('#fa','/api/assistant',d=>({q:d.q}),d=>d.answer+' '+(d.note||''));
 const tf=$('#ft');if(tf)tf.addEventListener('submit',async e=>{e.preventDefault();try{const d=await api('/api/track/'+encodeURIComponent($('#t1').value.trim()));msg(tf,'وضعیت: '+d.status+(d.note?' — '+d.note:''))}catch(x){msg(tf,x.message,true)}});
 let loaded=false;async function guides(){const c=$('#gl');if(!c||loaded)return;c.textContent='در حال دریافت راهنما…';try{const a=await api('/api/guides');c.replaceChildren();a.forEach(g=>{const x=document.createElement('article'),h=document.createElement('h3'),p=document.createElement('p');x.className='box';h.textContent=g.title;p.textContent=g.body;x.append(h,p);c.append(x)});if(!a.length)c.textContent='راهنمایی ثبت نشده است.';loaded=true}catch(e){c.textContent=e.message}}
 
-// ورودی گفتار فارسی؛ در مرورگرهای پشتیبانی‌شده
+// تبدیل گفتار فارسی به متن زنده؛ متن موقت و نهایی هنگام صحبت در کادر دیده می‌شود
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+const activeRecognitions = new WeakMap();
 $('[data-voice-for]').forEach(button=>{
   button.addEventListener('click',()=>{
     const target=document.getElementById(button.dataset.voiceFor);
+    const form=button.closest('form');
+    if(!target||!form)return;
+    const running=activeRecognitions.get(button);
+    if(running){
+      running.stop();
+      return;
+    }
     if(!SpeechRecognition){
-      const form=button.closest('form');
-      msg(form,'تشخیص گفتار در این مرورگر پشتیبانی نمی‌شود؛ لطفاً از تایپ استفاده کنید.',true);
+      target.focus();
+      msg(form,'تشخیص گفتار مستقیم در این مرورگر در دسترس نیست. روی میکروفون صفحه‌کلید فارسی آیفون بزنید تا گفتار شما در همین کادر تایپ شود.',true);
       return;
     }
     const recognition=new SpeechRecognition();
     recognition.lang='fa-IR';
-    recognition.interimResults=false;
+    recognition.continuous=true;
+    recognition.interimResults=true;
     recognition.maxAlternatives=1;
-    button.disabled=true;
-    const form=button.closest('form');
-    msg(form,'در حال شنیدن صدای شما…');
+    const original=target.value;
+    const separator=original.trim()?' ':'';
+    let finalText='';
+    button.disabled=false;
+    button.textContent='⏹ توقف تایپ با صدا';
+    activeRecognitions.set(button,recognition);
+    msg(form,'در حال شنیدن… صحبت کنید؛ متن هم‌زمان در کادر نوشته می‌شود.');
     recognition.onresult=event=>{
-      const spoken=event.results[0][0].transcript;
-      const start=target.selectionStart ?? target.value.length;
-      const end=target.selectionEnd ?? target.value.length;
-      target.value=target.value.slice(0,start)+(target.value && start>0?' ':'')+spoken+target.value.slice(end);
+      let interimText='';
+      for(let i=event.resultIndex;i<event.results.length;i++){
+        const part=event.results[i][0].transcript;
+        if(event.results[i].isFinal) finalText+=part;
+        else interimText+=part;
+      }
+      target.value=original+separator+finalText+interimText;
       target.dispatchEvent(new Event('input',{bubbles:true}));
-      msg(form,'متن گفتار وارد شد؛ لطفاً آن را بخوانید و در صورت نیاز اصلاح کنید.');
+      target.dispatchEvent(new Event('change',{bubbles:true}));
+      msg(form,'گفتار شما در کادر نوشته می‌شود؛ برای پایان، دکمه توقف را بزنید.');
     };
-    recognition.onerror=()=>msg(form,'گفتار دریافت نشد. مجوز میکروفون و اتصال اینترنت مرورگر را بررسی کنید.',true);
-    recognition.onend=()=>{button.disabled=false};
-    try{recognition.start()}catch(e){button.disabled=false;msg(form,'شروع میکروفون ممکن نشد. دوباره تلاش کنید.',true)}
+    recognition.onerror=event=>{
+      const messages={
+        'not-allowed':'اجازه استفاده از میکروفون داده نشد. مجوز میکروفون Safari را بررسی کنید.',
+        'service-not-allowed':'سرویس تشخیص گفتار در این مرورگر در دسترس نیست.',
+        'no-speech':'صدایی دریافت نشد؛ دوباره شروع کنید و واضح صحبت کنید.',
+        'network':'برای تبدیل گفتار به متن، اتصال اینترنت لازم است.'
+      };
+      msg(form,messages[event.error]||'تشخیص گفتار با خطا روبه‌رو شد. دوباره تلاش کنید.',true);
+    };
+    recognition.onend=()=>{
+      activeRecognitions.delete(button);
+      button.textContent='🎙 شروع تایپ با صدا';
+      if(finalText.trim()) msg(form,'متن گفتار وارد شد؛ آن را بررسی و در صورت نیاز اصلاح کنید.');
+    };
+    try{recognition.start()}
+    catch(e){
+      activeRecognitions.delete(button);
+      button.textContent='🎙 شروع تایپ با صدا';
+      msg(form,'شروع تشخیص گفتار ممکن نشد. دوباره تلاش کنید.',true);
+    }
   });
 });
 show('home');
