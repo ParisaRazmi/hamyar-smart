@@ -54,7 +54,7 @@
   <form id="ff" class="box">
     <label for="y1">نوع پیام</label><select id="y1" name="type" class="fbt" required></select>
     <label for="y2">متن پیام</label><textarea id="y2" name="message" required maxlength="2000"></textarea><button type="button" class="voice-btn" data-voice-for="y2">🎙 گفتن با صدا</button>
-    <label for="y3">راه تماس (اختیاری)</label><input id="y3" name="contact" maxlength="60">
+    <label for="y3">شماره همراه (برای شکایت الزامی است)</label><input id="y3" name="contact" type="tel" inputmode="tel" maxlength="20">
     <button class="btn" type="submit">ارسال پیام</button><div class="msg" role="status"></div>
   </form>
 </section>
