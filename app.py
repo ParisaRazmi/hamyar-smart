@@ -84,13 +84,15 @@ def new_request():
         db = load()
         code = "HM-" + "".join(secrets.choice("0123456789") for _ in range(6))
         audio_token = secrets.token_urlsafe(32)
+        delete_code = secrets.token_urlsafe(9)
         db["requests"].append({"code": code, "name": name, "audience": aud,
             "subject": txt(d.get("subject"), 120), "message": msg,
             "contact": txt(d.get("contact"), 60), "status": STATUSES[0],
             "audio_token_hash": hmac.new(app.secret_key.encode(), audio_token.encode(), "sha256").hexdigest(),
+            "audio_delete_hash": hmac.new(app.secret_key.encode(), delete_code.encode(), "sha256").hexdigest(),
             "note": "", "created": now(), "updated": now()})
         save(db)
-    return jsonify(code=code, audio_token=audio_token)
+    return jsonify(code=code, audio_token=audio_token, delete_code=delete_code)
 
 @app.post("/api/requests/<code>/audio")
 def upload_request_audio(code):
@@ -152,12 +154,14 @@ def feedback():
     with LOCK:
         db = load()
         audio_token = secrets.token_urlsafe(32)
-        feedback_id = secrets.token_hex(12)
+        delete_code = secrets.token_urlsafe(9)
+        feedback_id = "FB-" + secrets.token_hex(4).upper()
         db["feedback"].append({"id": feedback_id, "type": d["type"], "message": txt(d.get("message"), 2000),
                                "contact": contact, "created": now(),
-                               "audio_token_hash": hmac.new(app.secret_key.encode(), audio_token.encode(), "sha256").hexdigest()})
+                               "audio_token_hash": hmac.new(app.secret_key.encode(), audio_token.encode(), "sha256").hexdigest(),
+                               "audio_delete_hash": hmac.new(app.secret_key.encode(), delete_code.encode(), "sha256").hexdigest()})
         save(db)
-    return jsonify(ok=True, audio_token=audio_token, feedback_id=feedback_id)
+    return jsonify(ok=True, audio_token=audio_token, feedback_id=feedback_id, delete_code=delete_code)
 
 @app.post("/api/feedback/audio")
 def upload_feedback_audio():
@@ -189,6 +193,42 @@ def upload_feedback_audio():
         item["audio_type"] = mime
         save(db)
     return jsonify(ok=True)
+
+@app.post("/api/audio/delete")
+def delete_submitted_audio():
+    d = request.get_json(silent=True) or {}
+    kind = txt(d.get("kind"), 20)
+    reference = txt(d.get("reference"), 80).upper()
+    delete_code = txt(d.get("delete_code"), 100)
+    if kind not in ("request", "feedback") or not reference or not delete_code:
+        return err("نوع پیام، کد مرجع و رمز حذف را کامل وارد کنید.")
+    with LOCK:
+        db = load()
+        collection = db["requests"] if kind == "request" else db["feedback"]
+        key = "code" if kind == "request" else "id"
+        item = next((x for x in collection if str(x.get(key, "")).upper() == reference), None)
+        if not item:
+            return err("پیامی با این کد پیدا نشد.", 404)
+        expected = item.get("audio_delete_hash", "")
+        actual = hmac.new(app.secret_key.encode(), delete_code.encode(), "sha256").hexdigest()
+        if not expected or not hmac.compare_digest(expected, actual):
+            return err("رمز حذف صحیح نیست.", 403)
+        filename = item.get("audio_file")
+        if not filename:
+            return err("برای این پیام فایل صوتی فعالی وجود ندارد.", 404)
+        path = os.path.join(BASE, "data", "audio", os.path.basename(filename))
+        if os.path.isfile(path):
+            try:
+                os.remove(path)
+            except OSError:
+                return err("حذف فایل صوتی از فضای ذخیره‌سازی انجام نشد؛ دوباره تلاش کنید.", 500)
+        item.pop("audio_file", None)
+        item.pop("audio_type", None)
+        item.pop("audio_token_hash", None)
+        item.pop("audio_delete_hash", None)
+        item["audio_deleted"] = now()
+        save(db)
+    return jsonify(ok=True, message="فایل صوتی از فضای ذخیره‌سازی حذف شد.")
 
 @app.get("/api/admin/feedback/<feedback_id>/audio")
 @role_required("admin", "expert")
