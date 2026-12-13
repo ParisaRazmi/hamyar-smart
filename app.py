@@ -155,8 +155,23 @@ def admin_request_audio(code):
 def track(code):
     for r in load()["requests"]:
         if r["code"] == code.strip().upper():
-            return jsonify(code=r["code"], status=r["status"], note=r["note"], updated=r["updated"])
+            return jsonify(code=r["code"], status=r["status"], note=r.get("note", ""),
+                           updated=r.get("updated", ""), subject=r.get("subject", ""),
+                           message=r.get("message", ""), created=r.get("created", ""),
+                           has_audio=bool(r.get("audio_file")))
     return err("کدی با این شماره پیدا نشد.", 404)
+
+@app.get("/api/track/<code>/audio")
+def track_request_audio(code):
+    # Playback by the request owner must not count as staff review or block deletion.
+    for r in load()["requests"]:
+        if r["code"] == code.strip().upper() and r.get("audio_file"):
+            path = os.path.join(DATA_DIR, "audio", os.path.basename(r["audio_file"]))
+            if not os.path.isfile(path):
+                return err("فایل صوتی در دسترس نیست؛ ممکن است فضای ذخیره‌سازی موقت پاک شده باشد.", 404)
+            return send_file(path, mimetype=r.get("audio_type", "application/octet-stream"),
+                             as_attachment=False, conditional=True)
+    return err("برای این درخواست فایل صوتی در دسترس نیست.", 404)
 
 @app.post("/api/feedback")
 def feedback():
