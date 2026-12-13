@@ -16,8 +16,8 @@ app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(24)
 app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
 PASSWORDS = {
-    "admin": os.environ.get("ADMIN_PASSWORD", "admin-demo"),
-    "expert": os.environ.get("EXPERT_PASSWORD", "expert-demo"),
+    "admin": (os.environ.get("ADMIN_PASSWORD") or "admin-demo").strip(),
+    "expert": (os.environ.get("EXPERT_PASSWORD") or "expert-demo").strip(),
 }
 STATUSES = ["ثبت‌شده", "در حال بررسی", "نیازمند تکمیل مدارک", "پاسخ داده شد", "بسته شد"]
 AUDIENCES = ["بیمه‌شدگان", "مستمری‌بگیران (بازنشستگان، بازماندگان و ازکارافتادگان)", "کارفرمایان"]
@@ -318,7 +318,7 @@ def login():
     c, t = FAILS.get(ip, (0, time.time()))
     if c >= 5 and time.time() - t < 60:
         return err("تلاش‌های ناموفق زیاد بود. یک دقیقه بعد دوباره تلاش کنید.", 429)
-    role, pw = d.get("role"), str(d.get("password", ""))
+    role, pw = d.get("role"), str(d.get("password", "")).strip()
     if role in PASSWORDS and hmac.compare_digest(pw, PASSWORDS[role]):
         FAILS.pop(ip, None)
         session.clear(); session["role"] = role
