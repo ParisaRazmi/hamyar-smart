@@ -59,3 +59,8 @@ small,.note{color:#5a6475;font-size:.85rem}
 .reference-code{display:inline-block;color:#b3261e;font-size:1.2em;font-weight:900;letter-spacing:.06em;direction:ltr;unicode-bidi:isolate}
 .delete-audio-note{padding:10px 12px;border-right:4px solid #b3261e;background:#fff5f4;color:#7f1712;border-radius:8px}
 .delete-audio-button{background:#b3261e!important;color:#fff!important;font-weight:900}
+
+/* رنگ‌های متمایز برای پیگیری و حذف ویس */
+#ft button[type="submit"]{background:#1d7a4a!important;color:#fff!important;font-weight:900}
+#ft button[type="submit"]:active{background:#145c36!important}
+.delete-audio-button{background:#b3261e!important;color:#fff!important;font-weight:900}
