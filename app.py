@@ -146,7 +146,7 @@ def admin_request_audio(code):
         item = next((r for r in db["requests"] if r["code"] == code.strip().upper()), None)
         if not item or not item.get("audio_file"):
             return err("فایل صوتی برای این درخواست وجود ندارد.", 404)
-        path = os.path.join(BASE, "data", "audio", os.path.basename(item["audio_file"]))
+        path = os.path.join(DATA_DIR, "audio", os.path.basename(item["audio_file"]))
         if not os.path.isfile(path):
             return err("فایل صوتی در دسترس نیست؛ ممکن است فضای موقت سرور پاک شده باشد.", 404)
         item.setdefault("audio_viewed_at", now())
@@ -235,7 +235,7 @@ def delete_submitted_audio():
         filename = item.get("audio_file")
         if not filename:
             return err("برای این پیام فایل صوتی فعالی وجود ندارد.", 404)
-        path = os.path.join(BASE, "data", "audio", os.path.basename(filename))
+        path = os.path.join(DATA_DIR, "audio", os.path.basename(filename))
         if os.path.isfile(path):
             try:
                 os.remove(path)
@@ -257,7 +257,7 @@ def admin_feedback_audio(feedback_id):
         item = next((r for r in db["feedback"] if r.get("id") == feedback_id), None)
         if not item or not item.get("audio_file"):
             return err("فایل صوتی برای این پیام وجود ندارد.", 404)
-        path = os.path.join(BASE, "data", "audio", os.path.basename(item["audio_file"]))
+        path = os.path.join(DATA_DIR, "audio", os.path.basename(item["audio_file"]))
         if not os.path.isfile(path):
             return err("فایل صوتی در دسترس نیست؛ ممکن است فضای موقت سرور پاک شده باشد.", 404)
         item.setdefault("audio_viewed_at", now())
