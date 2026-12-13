@@ -99,7 +99,7 @@ def new_request():
         db["requests"].append({"code": code, "name": name, "audience": aud,
             "subject": txt(d.get("subject"), 120), "message": msg,
             "contact": txt(d.get("contact"), 60), "status": STATUSES[0],
-            "audio_token_hash": hmac.new(app.secret_key.encode(), audio_token.encode(), "sha256").hexdigest(),
+            "audio_token_hash": hashlib.sha256(audio_token.encode()).hexdigest(),
             "note": "", "created": now(), "updated": now()})
         save(db)
     return jsonify(code=code, audio_token=audio_token)
@@ -122,8 +122,9 @@ def upload_request_audio(code):
         if not item:
             return err("درخواست پیدا نشد.", 404)
         expected = item.get("audio_token_hash", "")
-        actual = hmac.new(app.secret_key.encode(), supplied_token.encode(), "sha256").hexdigest()
-        if not expected or not hmac.compare_digest(expected, actual):
+        actual = hashlib.sha256(supplied_token.encode()).hexdigest()
+        legacy_actual = hmac.new(app.secret_key.encode(), supplied_token.encode(), "sha256").hexdigest()
+        if not expected or not (hmac.compare_digest(expected, actual) or hmac.compare_digest(expected, legacy_actual)):
             return err("اجازه بارگذاری صدا معتبر نیست.", 403)
         if item.get("audio_file"):
             return err("برای این درخواست قبلاً پیام صوتی ثبت شده است.")
@@ -192,7 +193,7 @@ def feedback():
         feedback_id = "FB-" + secrets.token_hex(4).upper()
         db["feedback"].append({"id": feedback_id, "type": d["type"], "message": txt(d.get("message"), 2000),
                                "contact": contact, "created": now(),
-                               "audio_token_hash": hmac.new(app.secret_key.encode(), audio_token.encode(), "sha256").hexdigest(),
+                               "audio_token_hash": hashlib.sha256(audio_token.encode()).hexdigest(),
                                })
         save(db)
     return jsonify(ok=True, audio_token=audio_token, feedback_id=feedback_id)
@@ -214,8 +215,9 @@ def upload_feedback_audio():
         if not item:
             return err("پیام پیدا نشد.", 404)
         expected = item.get("audio_token_hash", "")
-        actual = hmac.new(app.secret_key.encode(), supplied_token.encode(), "sha256").hexdigest()
-        if not expected or not hmac.compare_digest(expected, actual):
+        actual = hashlib.sha256(supplied_token.encode()).hexdigest()
+        legacy_actual = hmac.new(app.secret_key.encode(), supplied_token.encode(), "sha256").hexdigest()
+        if not expected or not (hmac.compare_digest(expected, actual) or hmac.compare_digest(expected, legacy_actual)):
             return err("اجازه بارگذاری صدا معتبر نیست.", 403)
         if item.get("audio_file"):
             return err("برای این پیام قبلاً فایل صوتی ثبت شده است.")
