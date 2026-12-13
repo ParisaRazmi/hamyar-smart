@@ -153,19 +153,17 @@ def admin_request_audio(code):
     return send_file(path, mimetype=mime, as_attachment=False)
 @app.get("/api/track/<code>")
 def track(code):
-    def digits(value):
-        return str(value or "").translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789"))
-    supplied = "".join(ch for ch in digits(request.args.get("phone", "")) if ch.isdigit())
+    # کد رهگیری به‌تنهایی برای پیگیری استفاده می‌شود؛ ارقام فارسی و عربی نیز پذیرفته می‌شوند.
+    normalized = str(code or "").strip().upper()
+    normalized = normalized.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789"))
+    normalized = "".join(normalized.split())
     for r in load()["requests"]:
-        if r["code"] == code.strip().upper():
-            saved = "".join(ch for ch in digits(r.get("contact", "")) if ch.isdigit())
-            if not saved or not supplied or not hmac.compare_digest(saved, supplied):
-                return err("برای مشاهده متن و صدای درخواست، شماره همراهی را وارد کنید که هنگام ثبت درخواست نوشته‌اید.", 403)
+        if str(r.get("code", "")).strip().upper() == normalized:
             return jsonify(code=r["code"], status=r["status"], note=r.get("note", ""),
                            updated=r.get("updated", ""), subject=r.get("subject", ""),
                            message=r.get("message", ""), created=r.get("created", ""),
                            has_audio=bool(r.get("audio_file")))
-    return err("کدی با این شماره پیدا نشد.", 404)
+    return err("این کد در فهرست درخواست‌ها پیدا نشد. کد رهگیری را دقیقاً مانند رسید ثبت درخواست وارد کنید.", 404)
 
 @app.get("/api/track/<code>/audio")
 def track_request_audio(code):
