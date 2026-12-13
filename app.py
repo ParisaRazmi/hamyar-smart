@@ -345,6 +345,20 @@ def a_feedback():
         row["audio_viewed"] = bool(row.get("audio_viewed_at"))
     return jsonify(rows)
 
+@app.patch("/api/admin/feedback/<feedback_id>")
+@role_required("admin", "expert")
+def a_feedback_update(feedback_id):
+    d = request.get_json(silent=True) or {}
+    with LOCK:
+        db = load()
+        item = next((r for r in db["feedback"] if r.get("id") == feedback_id), None)
+        if not item:
+            return err("پیام پیدا نشد.", 404)
+        item["admin_note"] = txt(d.get("note"), 1000)
+        item["admin_status"] = txt(d.get("status"), 40) or "در حال بررسی"
+        item["admin_updated"] = now()
+        save(db)
+    return jsonify(ok=True)
 @app.get("/api/admin/report")
 @role_required("admin", "expert")
 def a_report():
