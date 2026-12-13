@@ -64,3 +64,7 @@ small,.note{color:#5a6475;font-size:.85rem}
 #ft button[type="submit"]{background:#1d7a4a!important;color:#fff!important;font-weight:900}
 #ft button[type="submit"]:active{background:#145c36!important}
 .delete-audio-button{background:#b3261e!important;color:#fff!important;font-weight:900}
+
+/* دکمه ورود کارکنان و مدیریت */
+.staff-entry{display:inline-block;padding:9px 18px;background:#f2c94c;color:#14284b!important;border:2px solid #b8923a;border-radius:10px;font-weight:900;text-decoration:none;box-shadow:0 2px 5px rgba(0,0,0,.12)}
+.staff-entry:hover,.staff-entry:focus{background:#e6b932;color:#14284b!important}
