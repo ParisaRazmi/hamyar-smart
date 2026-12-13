@@ -153,8 +153,14 @@ def admin_request_audio(code):
     return send_file(path, mimetype=mime, as_attachment=False)
 @app.get("/api/track/<code>")
 def track(code):
+    def digits(value):
+        return str(value or "").translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789"))
+    supplied = "".join(ch for ch in digits(request.args.get("phone", "")) if ch.isdigit())
     for r in load()["requests"]:
         if r["code"] == code.strip().upper():
+            saved = "".join(ch for ch in digits(r.get("contact", "")) if ch.isdigit())
+            if not saved or not supplied or not hmac.compare_digest(saved, supplied):
+                return err("برای مشاهده متن و صدای درخواست، شماره همراهی را وارد کنید که هنگام ثبت درخواست نوشته‌اید.", 403)
             return jsonify(code=r["code"], status=r["status"], note=r.get("note", ""),
                            updated=r.get("updated", ""), subject=r.get("subject", ""),
                            message=r.get("message", ""), created=r.get("created", ""),
