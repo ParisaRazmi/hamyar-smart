@@ -1,5 +1,5 @@
 # همیار هوشمند سازمان تأمین اجتماعی - سرور Flask (نسخه آزمایشی)
-import os, json, hmac, hashlib, time, secrets, tempfile, threading, shutil
+import os, json, hmac, hashlib, time, secrets, tempfile, threading, shutil, io
 from datetime import datetime
 from functools import wraps
 from flask import Flask, request, jsonify, session, render_template, send_file
@@ -32,7 +32,90 @@ def default_db():
         "body": "این متن فقط نمونه است. محتوای رسمی راهنما را مدیر سامانه از پنل مدیریت وارد می‌کند.",
         "source": "", "demo": True}]}
 
+def pg_connect():
+    url = os.environ.get("DATABASE_URL", "").strip()
+    if not url: return None
+    if url.startswith("postgres://"): url = "postgresql://" + url[len("postgres://"):]
+    import psycopg
+    return psycopg.connect(url)
+
+def ensure_pg(conn):
+    from psycopg.types.json import Jsonb
+    with conn.cursor() as cur:
+        cur.execute("CREATE TABLE IF NOT EXISTS hamyar_state (id SMALLINT PRIMARY KEY CHECK (id = 1), data JSONB NOT NULL)")
+        cur.execute("CREATE TABLE IF NOT EXISTS hamyar_audio (filename TEXT PRIMARY KEY, content BYTEA NOT NULL, mime TEXT NOT NULL)")
+        cur.execute("SELECT data FROM hamyar_state WHERE id = 1")
+        if cur.fetchone() is None:
+            legacy_db = os.path.join(BASE, "data", "db.json")
+            data = default_db()
+            if os.path.isfile(legacy_db):
+                try:
+                    with open(legacy_db, encoding="utf-8") as f: data = json.load(f)
+                except Exception: pass
+            cur.execute("INSERT INTO hamyar_state (id, data) VALUES (1, %s) ON CONFLICT (id) DO NOTHING", (Jsonb(data),))
+            legacy_audio = os.path.join(BASE, "data", "audio")
+            if os.path.isdir(legacy_audio):
+                for filename in os.listdir(legacy_audio):
+                    path = os.path.join(legacy_audio, filename)
+                    if os.path.isfile(path):
+                        with open(path, "rb") as f: raw = f.read()
+                        ext = os.path.splitext(filename)[1].lower()
+                        mime = {".webm":"audio/webm",".m4a":"audio/mp4",".ogg":"audio/ogg",".wav":"audio/wav",".mp3":"audio/mpeg"}.get(ext,"application/octet-stream")
+                        cur.execute("INSERT INTO hamyar_audio(filename,content,mime) VALUES(%s,%s,%s) ON CONFLICT(filename) DO NOTHING", (filename, raw, mime))
+
+def store_audio(filename, raw, mime):
+    conn = pg_connect()
+    if conn:
+        try:
+            with conn:
+                ensure_pg(conn)
+                with conn.cursor() as cur:
+                    cur.execute("INSERT INTO hamyar_audio(filename,content,mime) VALUES(%s,%s,%s) ON CONFLICT(filename) DO UPDATE SET content=EXCLUDED.content,mime=EXCLUDED.mime", (filename, raw, mime))
+        finally: conn.close()
+        return
+    audio_dir = os.path.join(DATA_DIR, "audio")
+    os.makedirs(audio_dir, exist_ok=True)
+    with open(os.path.join(audio_dir, filename), "wb") as f: f.write(raw)
+
+def read_audio(filename):
+    conn = pg_connect()
+    if conn:
+        try:
+            with conn:
+                ensure_pg(conn)
+                with conn.cursor() as cur:
+                    cur.execute("SELECT content,mime FROM hamyar_audio WHERE filename=%s", (filename,))
+                    row = cur.fetchone()
+                    return (bytes(row[0]), row[1]) if row else None
+        finally: conn.close()
+    path = os.path.join(DATA_DIR, "audio", os.path.basename(filename))
+    if not os.path.isfile(path): return None
+    with open(path, "rb") as f: return f.read(), "application/octet-stream"
+
+def remove_audio(filename):
+    conn = pg_connect()
+    if conn:
+        try:
+            with conn:
+                ensure_pg(conn)
+                with conn.cursor() as cur:
+                    cur.execute("DELETE FROM hamyar_audio WHERE filename=%s", (filename,))
+        finally: conn.close()
+        return
+    path = os.path.join(DATA_DIR, "audio", os.path.basename(filename))
+    if os.path.isfile(path): os.remove(path)
+
 def load():
+    conn = pg_connect()
+    if conn:
+        try:
+            with conn:
+                ensure_pg(conn)
+                with conn.cursor() as cur:
+                    cur.execute("SELECT data FROM hamyar_state WHERE id = 1")
+                    row = cur.fetchone()
+                    return row[0] if row else default_db()
+        finally: conn.close()
     # Copy existing local data once when a Render persistent disk is mounted.
     legacy_db = os.path.join(BASE, "data", "db.json")
     legacy_audio = os.path.join(BASE, "data", "audio")
@@ -49,6 +132,16 @@ def load():
         return json.load(f)
 
 def save(db):
+    conn = pg_connect()
+    if conn:
+        from psycopg.types.json import Jsonb
+        try:
+            with conn:
+                ensure_pg(conn)
+                with conn.cursor() as cur:
+                    cur.execute("INSERT INTO hamyar_state (id,data) VALUES (1,%s) ON CONFLICT (id) DO UPDATE SET data=EXCLUDED.data", (Jsonb(db),))
+        finally: conn.close()
+        return
     os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(DB_PATH))
     with os.fdopen(fd, "w", encoding="utf-8") as f:
@@ -128,10 +221,8 @@ def upload_request_audio(code):
             return err("اجازه بارگذاری صدا معتبر نیست.", 403)
         if item.get("audio_file"):
             return err("برای این درخواست قبلاً پیام صوتی ثبت شده است.")
-        audio_dir = os.path.join(DATA_DIR, "audio")
-        os.makedirs(audio_dir, exist_ok=True)
         filename = secrets.token_hex(16) + ext
-        audio.save(os.path.join(audio_dir, filename))
+        store_audio(filename, audio.read(), mime)
         item["audio_file"] = filename
         item["audio_type"] = mime
         save(db)
@@ -145,13 +236,13 @@ def admin_request_audio(code):
         item = next((r for r in db["requests"] if r["code"] == code.strip().upper()), None)
         if not item or not item.get("audio_file"):
             return err("فایل صوتی برای این درخواست وجود ندارد.", 404)
-        path = os.path.join(DATA_DIR, "audio", os.path.basename(item["audio_file"]))
-        if not os.path.isfile(path):
-            return err("فایل صوتی در دسترس نیست؛ ممکن است فضای موقت سرور پاک شده باشد.", 404)
+        stored = read_audio(item["audio_file"])
+        if not stored:
+            return err("فایل صوتی در دسترس نیست؛ ممکن است فضای ذخیره‌سازی موقت پاک شده باشد.", 404)
         item.setdefault("audio_viewed_at", now())
         save(db)
-        mime = item.get("audio_type", "application/octet-stream")
-    return send_file(path, mimetype=mime, as_attachment=False)
+        mime = item.get("audio_type", stored[1])
+    return send_file(io.BytesIO(stored[0]), mimetype=mime, as_attachment=False)
 @app.get("/api/track/<code>")
 def track(code):
     # کد رهگیری به‌تنهایی برای پیگیری استفاده می‌شود؛ ارقام فارسی و عربی نیز پذیرفته می‌شوند.
@@ -171,11 +262,11 @@ def track_request_audio(code):
     # Playback by the request owner must not count as staff review or block deletion.
     for r in load()["requests"]:
         if r["code"] == code.strip().upper() and r.get("audio_file"):
-            path = os.path.join(DATA_DIR, "audio", os.path.basename(r["audio_file"]))
-            if not os.path.isfile(path):
+            stored = read_audio(r["audio_file"])
+            if not stored:
                 return err("فایل صوتی در دسترس نیست؛ ممکن است فضای ذخیره‌سازی موقت پاک شده باشد.", 404)
-            return send_file(path, mimetype=r.get("audio_type", "application/octet-stream"),
-                             as_attachment=False, conditional=True)
+            return send_file(io.BytesIO(stored[0]), mimetype=r.get("audio_type", stored[1]),
+                             as_attachment=False)
     return err("برای این درخواست فایل صوتی در دسترس نیست.", 404)
 
 @app.post("/api/feedback")
@@ -221,10 +312,8 @@ def upload_feedback_audio():
             return err("اجازه بارگذاری صدا معتبر نیست.", 403)
         if item.get("audio_file"):
             return err("برای این پیام قبلاً فایل صوتی ثبت شده است.")
-        audio_dir = os.path.join(DATA_DIR, "audio")
-        os.makedirs(audio_dir, exist_ok=True)
         filename = secrets.token_hex(16) + ext
-        audio.save(os.path.join(audio_dir, filename))
+        store_audio(filename, audio.read(), mime)
         item["audio_file"] = filename
         item["audio_type"] = mime
         save(db)
@@ -249,12 +338,10 @@ def delete_submitted_audio():
         filename = item.get("audio_file")
         if not filename:
             return err("برای این پیام فایل صوتی فعالی وجود ندارد.", 404)
-        path = os.path.join(DATA_DIR, "audio", os.path.basename(filename))
-        if os.path.isfile(path):
-            try:
-                os.remove(path)
-            except OSError:
-                return err("حذف فایل صوتی از فضای ذخیره‌سازی انجام نشد؛ دوباره تلاش کنید.", 500)
+        try:
+            remove_audio(filename)
+        except OSError:
+            return err("حذف فایل صوتی از فضای ذخیره‌سازی انجام نشد؛ دوباره تلاش کنید.", 500)
         item.pop("audio_file", None)
         item.pop("audio_type", None)
         item.pop("audio_token_hash", None)
@@ -270,13 +357,13 @@ def admin_feedback_audio(feedback_id):
         item = next((r for r in db["feedback"] if r.get("id") == feedback_id), None)
         if not item or not item.get("audio_file"):
             return err("فایل صوتی برای این پیام وجود ندارد.", 404)
-        path = os.path.join(DATA_DIR, "audio", os.path.basename(item["audio_file"]))
-        if not os.path.isfile(path):
-            return err("فایل صوتی در دسترس نیست؛ ممکن است فضای موقت سرور پاک شده باشد.", 404)
+        stored = read_audio(item["audio_file"])
+        if not stored:
+            return err("فایل صوتی در دسترس نیست؛ ممکن است فضای ذخیره‌سازی موقت پاک شده باشد.", 404)
         item.setdefault("audio_viewed_at", now())
         save(db)
-        mime = item.get("audio_type", "application/octet-stream")
-    return send_file(path, mimetype=mime, as_attachment=False)
+        mime = item.get("audio_type", stored[1])
+    return send_file(io.BytesIO(stored[0]), mimetype=mime, as_attachment=False)
 
 @app.post("/api/survey")
 def survey():
