@@ -96,15 +96,13 @@ def new_request():
         db = load()
         code = "HM-" + "".join(secrets.choice("0123456789") for _ in range(6))
         audio_token = secrets.token_urlsafe(32)
-        delete_code = secrets.token_urlsafe(16)
         db["requests"].append({"code": code, "name": name, "audience": aud,
             "subject": txt(d.get("subject"), 120), "message": msg,
             "contact": txt(d.get("contact"), 60), "status": STATUSES[0],
             "audio_token_hash": hmac.new(app.secret_key.encode(), audio_token.encode(), "sha256").hexdigest(),
-            "audio_delete_hash": hashlib.sha256(delete_code.encode()).hexdigest(),
             "note": "", "created": now(), "updated": now()})
         save(db)
-    return jsonify(code=code, audio_token=audio_token, delete_code=delete_code)
+    return jsonify(code=code, audio_token=audio_token)
 
 @app.post("/api/requests/<code>/audio")
 def upload_request_audio(code):
@@ -176,9 +174,9 @@ def feedback():
         db["feedback"].append({"id": feedback_id, "type": d["type"], "message": txt(d.get("message"), 2000),
                                "contact": contact, "created": now(),
                                "audio_token_hash": hmac.new(app.secret_key.encode(), audio_token.encode(), "sha256").hexdigest(),
-                               "audio_delete_hash": hashlib.sha256(delete_code.encode()).hexdigest()})
+                               })
         save(db)
-    return jsonify(ok=True, audio_token=audio_token, feedback_id=feedback_id, delete_code=delete_code)
+    return jsonify(ok=True, audio_token=audio_token, feedback_id=feedback_id)
 
 @app.post("/api/feedback/audio")
 def upload_feedback_audio():
@@ -216,9 +214,8 @@ def delete_submitted_audio():
     d = request.get_json(silent=True) or {}
     kind = txt(d.get("kind"), 20)
     reference = txt(d.get("reference"), 80).upper()
-    delete_code = txt(d.get("delete_code"), 100)
-    if kind not in ("request", "feedback") or not reference or not delete_code:
-        return err("نوع پیام، کد مرجع و رمز حذف را کامل وارد کنید.")
+    if kind not in ("request", "feedback") or not reference:
+        return err("نوع پیام و کد مرجع را کامل وارد کنید.")
     with LOCK:
         db = load()
         collection = db["requests"] if kind == "request" else db["feedback"]
@@ -226,10 +223,6 @@ def delete_submitted_audio():
         item = next((x for x in collection if str(x.get(key, "")).upper() == reference), None)
         if not item:
             return err("پیامی با این کد پیدا نشد.", 404)
-        expected = item.get("audio_delete_hash", "")
-        actual = hashlib.sha256(delete_code.encode()).hexdigest()
-        if not expected or not hmac.compare_digest(expected, actual):
-            return err("رمز حذف صحیح نیست.", 403)
         if item.get("audio_viewed_at"):
             return err("این پیام صوتی توسط مرجع مشاهده شده است و دیگر امکان حذف آن وجود ندارد.", 409)
         filename = item.get("audio_file")
@@ -244,7 +237,6 @@ def delete_submitted_audio():
         item.pop("audio_file", None)
         item.pop("audio_type", None)
         item.pop("audio_token_hash", None)
-        item.pop("audio_delete_hash", None)
         item["audio_deleted"] = now()
         save(db)
     return jsonify(ok=True, message="فایل صوتی از فضای ذخیره‌سازی حذف شد.")
