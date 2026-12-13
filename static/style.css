@@ -51,3 +51,11 @@ small,.note{color:#5a6475;font-size:.85rem}
 .qr-panel a{display:inline-block}
 
 .audio-confirm{display:block;margin:10px 0;padding:10px;background:#fff8e6;border:1px solid #b8923a;border-radius:8px}.audio-confirm input{width:auto;margin-left:8px}
+
+/* برجسته‌سازی کد پیگیری و حذف ویس */
+.reference-label,.delete-audio-title{color:#b3261e;font-weight:900}
+.reference-input{border:2px solid #b3261e;background:#fffafa;font-weight:800;letter-spacing:.04em}
+.reference-result{padding:12px;border:2px solid #b3261e;border-radius:10px;background:#fff5f4;color:#7f1712}
+.reference-code{display:inline-block;color:#b3261e;font-size:1.2em;font-weight:900;letter-spacing:.06em;direction:ltr;unicode-bidi:isolate}
+.delete-audio-note{padding:10px 12px;border-right:4px solid #b3261e;background:#fff5f4;color:#7f1712;border-radius:8px}
+.delete-audio-button{background:#b3261e!important;color:#fff!important;font-weight:900}
