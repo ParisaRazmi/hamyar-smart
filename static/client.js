@@ -2,6 +2,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const api=async(u,o={})=>{const r=await fetch(u,{headers:{'Content-Type':'application/json'},...o});let d={};try{d=await r.json()}catch(e){}if(!r.ok)throw Error(d.error||'ارتباط با سرور برقرار نشد');return d};
 const msg=(f,t,err=false)=>{const x=f.querySelector('.msg');if(x){x.textContent=t;x.className='msg '+(err?'error':'success')}};
+const msgWithCode=(f,prefix,code,suffix='')=>{const x=f.querySelector('.msg');if(!x)return;x.replaceChildren();x.className='msg success reference-result';x.append(document.createTextNode(prefix+' '));const strong=document.createElement('strong');strong.className='reference-code';strong.dir='ltr';strong.textContent=code;x.append(strong);if(suffix)x.append(document.createTextNode(' '+suffix));};
 const show=id=>{$$('main .p').forEach(s=>s.hidden=s.id!==id);$$('nav button[data-t]').forEach(b=>b.setAttribute('aria-current',String(b.dataset.t===id)));if(id==='gd')guides()};
 $$('nav button[data-t]').forEach(b=>b.addEventListener('click',()=>show(b.dataset.t)));
 const data=f=>Object.fromEntries(new FormData(f).entries());
@@ -57,8 +58,8 @@ requestForm?.addEventListener('submit',async e=>{
       let result={};try{result=await response.json()}catch(e){}
       if(!response.ok)throw Error(result.error||'درخواست ثبت شد اما بارگذاری صدا انجام نشد. کد پیگیری: '+d.code);
     }
-    msg(requestForm,'درخواست ثبت شد. کد پیگیری: '+d.code+' — '+(recordedAudio?'پیام صوتی شما نیز ارسال شد.':'کد را نگه دارید.'));
-    if(recordedAudio) window.alert('ویس شما با موفقیت ارسال شد.\nکد پیگیری: '+d.code+'\nرمز اختصاصی حذف ویس: '+d.delete_code+'\nاین رمز را محرمانه نگه دارید؛ برای حذف دائمی ویس لازم است.');
+    msgWithCode(requestForm,'درخواست ثبت شد. کد پیگیری شما:',d.code,recordedAudio?'پیام صوتی شما نیز ارسال شد.':'این کد را برای پیگیری و حذف ویس نگه دارید.');
+    if(recordedAudio) window.alert('ویس شما با موفقیت ارسال شد.\nکد پیگیری: '+d.code+'\nبرای حذف ویس، همین کد کافی است.');
     requestForm.reset();recordedAudio=null;if(deleteRec)deleteRec.disabled=true;if(reqConfirm)reqConfirm.hidden=true;if(reqCheck)reqCheck.checked=false;
     if(preview){preview.pause();preview.removeAttribute('src');preview.hidden=true}
     if(recStatus)recStatus.textContent='حداکثر زمان ضبط: ۹۰ ثانیه؛ پیش از ارسال می‌توانید صدا را گوش کنید.';
@@ -119,8 +120,8 @@ feedbackForm?.addEventListener('submit',async e=>{
       const response=await fetch('/api/feedback/audio',{method:'POST',body:fd});let uploaded={};try{uploaded=await response.json()}catch(e){}
       if(!response.ok)throw Error(uploaded.error||'پیام ثبت شد اما بارگذاری صدا انجام نشد.');
     }
-    sayFeedback('پیام شما ثبت شد. '+(feedbackAudio?'صدای شما نیز ارسال شد.':'سپاس از بازخورد شما.'));
-    if(feedbackAudio) window.alert('ویس شما با موفقیت ارسال شد.\nکد پیام: '+result.feedback_id+'\nرمز اختصاصی حذف ویس: '+result.delete_code+'\nاین رمز را محرمانه نگه دارید؛ برای حذف دائمی ویس لازم است.');
+    if(feedbackAudio) window.alert('ویس شما با موفقیت ارسال شد.\nکد پیام: '+result.feedback_id+'\nبرای حذف ویس، همین کد کافی است.');
+    msgWithCode(feedbackForm,'پیام شما ثبت شد. کد مرجع:',result.feedback_id,feedbackAudio?'صدای شما نیز ارسال شد.':'سپاس از بازخورد شما.');
     feedbackForm.reset();feedbackAudio=null;if(fbDelete)fbDelete.disabled=true;if(fbConfirm)fbConfirm.hidden=true;if(fbCheck)fbCheck.checked=false;
     if(fbPreview){fbPreview.pause();fbPreview.removeAttribute('src');fbPreview.hidden=true}
     if(fbStatus)fbStatus.textContent='حداکثر زمان ضبط: ۹۰ ثانیه؛ پیش از ارسال می‌توانید صدا را گوش کنید.';
