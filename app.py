@@ -5,7 +5,9 @@ from functools import wraps
 from flask import Flask, request, jsonify, session, render_template, send_file
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(BASE, "data", "db.json")
+# Render persistent disk mount path can be supplied through HAMYAR_DATA_DIR.
+DATA_DIR = os.environ.get("HAMYAR_DATA_DIR", os.path.join(BASE, "data"))
+DB_PATH = os.path.join(DATA_DIR, "db.json")
 LOCK = threading.Lock()
 FAILS = {}  # ip -> (count, first_time)
 
@@ -117,7 +119,7 @@ def upload_request_audio(code):
             return err("اجازه بارگذاری صدا معتبر نیست.", 403)
         if item.get("audio_file"):
             return err("برای این درخواست قبلاً پیام صوتی ثبت شده است.")
-        audio_dir = os.path.join(BASE, "data", "audio")
+        audio_dir = os.path.join(DATA_DIR, "audio")
         os.makedirs(audio_dir, exist_ok=True)
         filename = secrets.token_hex(16) + ext
         audio.save(os.path.join(audio_dir, filename))
@@ -190,7 +192,7 @@ def upload_feedback_audio():
             return err("اجازه بارگذاری صدا معتبر نیست.", 403)
         if item.get("audio_file"):
             return err("برای این پیام قبلاً فایل صوتی ثبت شده است.")
-        audio_dir = os.path.join(BASE, "data", "audio")
+        audio_dir = os.path.join(DATA_DIR, "audio")
         os.makedirs(audio_dir, exist_ok=True)
         filename = secrets.token_hex(16) + ext
         audio.save(os.path.join(audio_dir, filename))
@@ -364,6 +366,22 @@ def g_add():
         db = load()
         db["guides"].append({"id": "g" + secrets.token_hex(3), "title": txt(d["title"], 150),
             "body": txt(d["body"], 4000), "source": txt(d.get("source"), 300), "demo": False})
+        save(db)
+    return jsonify(ok=True)
+
+@app.put("/api/admin/guides/<gid>")
+@role_required("admin")
+def g_update(gid):
+    d = request.get_json(silent=True) or {}
+    title, body = txt(d.get("title"), 150), txt(d.get("body"), 4000)
+    if not title or not body:
+        return err("عنوان و متن راهنما لازم است.")
+    with LOCK:
+        db = load()
+        item = next((g for g in db["guides"] if g.get("id") == gid), None)
+        if not item:
+            return err("راهنما پیدا نشد.", 404)
+        item.update(title=title, body=body, source=txt(d.get("source"), 300), demo=False)
         save(db)
     return jsonify(ok=True)
 
