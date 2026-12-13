@@ -1,5 +1,5 @@
 # همیار هوشمند سازمان تأمین اجتماعی - سرور Flask (نسخه آزمایشی)
-import os, json, hmac, hashlib, time, secrets, tempfile, threading
+import os, json, hmac, hashlib, time, secrets, tempfile, threading, shutil
 from datetime import datetime
 from functools import wraps
 from flask import Flask, request, jsonify, session, render_template, send_file
@@ -33,6 +33,16 @@ def default_db():
         "source": "", "demo": True}]}
 
 def load():
+    # Copy existing local data once when a Render persistent disk is mounted.
+    legacy_db = os.path.join(BASE, "data", "db.json")
+    legacy_audio = os.path.join(BASE, "data", "audio")
+    if DB_PATH != legacy_db and not os.path.exists(DB_PATH) and os.path.isfile(legacy_db):
+        os.makedirs(DATA_DIR, exist_ok=True)
+        shutil.copy2(legacy_db, DB_PATH)
+        if os.path.isdir(legacy_audio):
+            target_audio = os.path.join(DATA_DIR, "audio")
+            if not os.path.exists(target_audio):
+                shutil.copytree(legacy_audio, target_audio)
     if not os.path.exists(DB_PATH):
         return default_db()
     with open(DB_PATH, encoding="utf-8") as f:
