@@ -1,5 +1,6 @@
 # همیار هوشمند سازمان تأمین اجتماعی - سرور Flask (نسخه آزمایشی)
 import os, json, hmac, hashlib, time, secrets, tempfile, threading, shutil
+import requests
 from datetime import datetime
 from functools import wraps
 from flask import Flask, request, jsonify, session, render_template, send_file
@@ -32,23 +33,56 @@ def default_db():
         "body": "این متن فقط نمونه است. محتوای رسمی راهنما را مدیر سامانه از پنل مدیریت وارد می‌کند.",
         "source": "", "demo": True}]}
 
+# Supabase PostgreSQL stores the complete structured application state.
+SUPABASE_URL = (os.environ.get("SUPABASE_URL") or "").strip().rstrip("/")
+SUPABASE_URL = SUPABASE_URL.removesuffix("/rest/v1")
+SUPABASE_SERVICE_ROLE_KEY = (os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or "").strip()
+SUPABASE_TIMEOUT = 15
+
+def supabase_headers(extra=None):
+    if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
+        raise RuntimeError("تنظیمات اتصال پایگاه داده در سرور کامل نیست.")
+    headers = {
+        "apikey": SUPABASE_SERVICE_ROLE_KEY,
+        "Authorization": f"Bearer {SUPABASE_SERVICE_ROLE_KEY}"
+    }
+    if extra:
+        headers.update(extra)
+    return headers
+
 def load():
-    # Copy existing local data once when a Render persistent disk is mounted.
-    legacy_db = os.path.join(BASE, "data", "db.json")
-    legacy_audio = os.path.join(BASE, "data", "audio")
-    if DB_PATH != legacy_db and not os.path.exists(DB_PATH) and os.path.isfile(legacy_db):
-        os.makedirs(DATA_DIR, exist_ok=True)
-        shutil.copy2(legacy_db, DB_PATH)
-        if os.path.isdir(legacy_audio):
-            target_audio = os.path.join(DATA_DIR, "audio")
-            if not os.path.exists(target_audio):
-                shutil.copytree(legacy_audio, target_audio)
+    if SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY:
+        url = f"{SUPABASE_URL}/rest/v1/hamyar_app_state"
+        response = requests.get(
+            url, headers=supabase_headers(),
+            params={"id": "eq.1", "select": "data"}, timeout=SUPABASE_TIMEOUT
+        )
+        response.raise_for_status()
+        rows = response.json()
+        if rows:
+            return rows[0]["data"]
+        initial = default_db()
+        save(initial)
+        return initial
+    # Local fallback is retained for development only.
     if not os.path.exists(DB_PATH):
         return default_db()
     with open(DB_PATH, encoding="utf-8") as f:
         return json.load(f)
 
 def save(db):
+    if SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY:
+        url = f"{SUPABASE_URL}/rest/v1/hamyar_app_state"
+        response = requests.post(
+            url,
+            headers=supabase_headers({
+                "Content-Type": "application/json",
+                "Prefer": "resolution=merge-duplicates,return=minimal"
+            }),
+            json={"id": 1, "data": db}, timeout=SUPABASE_TIMEOUT
+        )
+        response.raise_for_status()
+        return
     os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(DB_PATH))
     with os.fdopen(fd, "w", encoding="utf-8") as f:
