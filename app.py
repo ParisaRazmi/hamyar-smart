@@ -50,8 +50,17 @@ def supabase_headers(extra=None):
         headers.update(extra)
     return headers
 
+def supabase_configured():
+    return bool(SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY)
+
+def require_supabase_in_production():
+    # Never silently store live user submissions on Render's temporary filesystem.
+    if os.environ.get("RENDER") and not supabase_configured():
+        raise RuntimeError("متغیرهای اتصال Supabase در Render تنظیم نشده‌اند.")
+
 def load():
-    if SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY:
+    require_supabase_in_production()
+    if supabase_configured():
         url = f"{SUPABASE_URL}/rest/v1/hamyar_app_state"
         response = requests.get(
             url, headers=supabase_headers(),
@@ -64,14 +73,15 @@ def load():
         initial = default_db()
         save(initial)
         return initial
-    # Local fallback is retained for development only.
+    # Local fallback is for local development only.
     if not os.path.exists(DB_PATH):
         return default_db()
     with open(DB_PATH, encoding="utf-8") as f:
         return json.load(f)
 
 def save(db):
-    if SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY:
+    require_supabase_in_production()
+    if supabase_configured():
         url = f"{SUPABASE_URL}/rest/v1/hamyar_app_state"
         response = requests.post(
             url,
@@ -79,6 +89,7 @@ def save(db):
                 "Content-Type": "application/json",
                 "Prefer": "resolution=merge-duplicates,return=minimal"
             }),
+            params={"on_conflict": "id"},
             json={"id": 1, "data": db}, timeout=SUPABASE_TIMEOUT
         )
         response.raise_for_status()
@@ -115,6 +126,27 @@ def panel():
     return render_template("admin.html")
 
 # ---------- بخش عمومی (کلاینت) ----------
+@app.get("/api/health")
+def health():
+    """Safe diagnostic: reports storage connectivity without exposing credentials."""
+    if not supabase_configured():
+        return jsonify(ok=False, storage="not_configured",
+                       message="متغیرهای SUPABASE_URL و SUPABASE_SERVICE_ROLE_KEY کامل نیستند."), 503
+    try:
+        response = requests.get(
+            f"{SUPABASE_URL}/rest/v1/hamyar_app_state",
+            headers=supabase_headers(),
+            params={"id": "eq.1", "select": "id"},
+            timeout=SUPABASE_TIMEOUT
+        )
+        response.raise_for_status()
+        return jsonify(ok=True, storage="supabase", connected=True)
+    except requests.RequestException as exc:
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        app.logger.exception("Supabase health check failed (HTTP %s)", status)
+        return jsonify(ok=False, storage="supabase", connected=False,
+                       message=f"اتصال Supabase ناموفق است (HTTP {status or 'network'})."), 503
+
 @app.get("/api/meta")
 def meta():
     return jsonify(statuses=STATUSES, audiences=AUDIENCES, fb_types=FB_TYPES)
