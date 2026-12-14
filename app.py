@@ -145,8 +145,14 @@ def health():
     except requests.RequestException as exc:
         status = getattr(getattr(exc, "response", None), "status_code", None)
         app.logger.exception("Supabase health check failed (HTTP %s)", status)
+        detail = type(exc).__name__
+        if status:
+            detail += f" (HTTP {status})"
+        else:
+            # Exception class distinguishes DNS, TLS, and timeout failures without exposing credentials.
+            detail += ": " + str(exc)[:240]
         return jsonify(ok=False, storage="supabase", connected=False,
-                       message=f"اتصال Supabase ناموفق است (HTTP {status or 'network'})."), 503
+                       message="اتصال Supabase ناموفق است.", diagnostic=detail), 503
 
 @app.get("/api/meta")
 def meta():
