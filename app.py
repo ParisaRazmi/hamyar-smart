@@ -42,10 +42,11 @@ SUPABASE_TIMEOUT = 15
 def supabase_headers(extra=None):
     if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
         raise RuntimeError("تنظیمات اتصال پایگاه داده در سرور کامل نیست.")
-    headers = {
-        "apikey": SUPABASE_SERVICE_ROLE_KEY,
-        "Authorization": f"Bearer {SUPABASE_SERVICE_ROLE_KEY}"
-    }
+    headers = {"apikey": SUPABASE_SERVICE_ROLE_KEY}
+    # New Supabase secret keys (sb_secret_...) are API keys, not JWTs.
+    # Do not send them as Bearer tokens; retain Authorization for legacy JWT keys.
+    if not SUPABASE_SERVICE_ROLE_KEY.startswith("sb_secret_"):
+        headers["Authorization"] = f"Bearer {SUPABASE_SERVICE_ROLE_KEY}"
     if extra:
         headers.update(extra)
     return headers
