@@ -296,8 +296,6 @@ def feedback():
     contact = txt(d.get("contact"), 60)
     if d.get("type") not in FB_TYPES or not txt(d.get("message"), 2000):
         return err("نوع پیام و متن آن را وارد کنید.")
-    if d.get("type") == "شکایت" and len(contact) < 7:
-        return err("برای ثبت شکایت، شماره همراه معتبر را وارد کنید.")
     with LOCK:
         db = load()
         audio_token = secrets.token_urlsafe(32)
