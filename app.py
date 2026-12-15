@@ -252,29 +252,43 @@ def admin_request_audio(code):
     return send_file(path, mimetype=mime, as_attachment=False)
 @app.get("/api/track/<code>")
 def track(code):
-    # کد رهگیری به‌تنهایی برای پیگیری استفاده می‌شود؛ ارقام فارسی و عربی نیز پذیرفته می‌شوند.
+    # کدهای HM (درخواست) و FB (پیشنهاد، انتقاد و شکایت)؛ ارقام فارسی و عربی نیز پذیرفته می‌شوند.
     normalized = str(code or "").strip().upper()
     normalized = normalized.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789"))
     normalized = "".join(normalized.split())
-    for r in load()["requests"]:
+    db = load()
+    for r in db["requests"]:
         if str(r.get("code", "")).strip().upper() == normalized:
-            return jsonify(code=r["code"], status=r["status"], note=r.get("note", ""),
+            return jsonify(kind="request", code=r["code"], status=r["status"], note=r.get("note", ""),
                            updated=r.get("updated", ""), subject=r.get("subject", ""),
                            message=r.get("message", ""), created=r.get("created", ""),
                            has_audio=bool(r.get("audio_file")))
-    return err("این کد در فهرست درخواست‌ها پیدا نشد. کد رهگیری را دقیقاً مانند رسید ثبت درخواست وارد کنید.", 404)
+    for item in db["feedback"]:
+        if str(item.get("id", "")).strip().upper() == normalized:
+            return jsonify(kind="feedback", code=item["id"],
+                           status=item.get("admin_status", "دریافت شد"),
+                           note=item.get("admin_note", ""),
+                           updated=item.get("admin_updated", item.get("created", "")),
+                           subject=item.get("type", "پیشنهاد یا شکایت"),
+                           message=item.get("message", ""), created=item.get("created", ""),
+                           has_audio=bool(item.get("audio_file")))
+    return err("این کد در فهرست پیام‌ها پیدا نشد. کد مرجع را دقیقاً مانند رسید ثبت وارد کنید.", 404)
 
 @app.get("/api/track/<code>/audio")
 def track_request_audio(code):
-    # Playback by the request owner must not count as staff review or block deletion.
-    for r in load()["requests"]:
-        if r["code"] == code.strip().upper() and r.get("audio_file"):
-            path = os.path.join(DATA_DIR, "audio", os.path.basename(r["audio_file"]))
-            if not os.path.isfile(path):
-                return err("فایل صوتی در دسترس نیست؛ ممکن است فضای ذخیره‌سازی موقت پاک شده باشد.", 404)
-            return send_file(path, mimetype=r.get("audio_type", "application/octet-stream"),
-                             as_attachment=False, conditional=True)
-    return err("برای این درخواست فایل صوتی در دسترس نیست.", 404)
+    # پخش ویس توسط صاحب پیام نباید به‌عنوان مشاهده کارشناس ثبت شود.
+    normalized = str(code or "").strip().upper()
+    db = load()
+    item = next((r for r in db["requests"] if r.get("code", "").strip().upper() == normalized), None)
+    if item is None:
+        item = next((r for r in db["feedback"] if r.get("id", "").strip().upper() == normalized), None)
+    if item and item.get("audio_file"):
+        path = os.path.join(DATA_DIR, "audio", os.path.basename(item["audio_file"]))
+        if not os.path.isfile(path):
+            return err("فایل صوتی در دسترس نیست؛ ممکن است فضای ذخیره‌سازی موقت سرور پاک شده باشد.", 404)
+        return send_file(path, mimetype=item.get("audio_type", "application/octet-stream"),
+                         as_attachment=False, conditional=True)
+    return err("برای این پیام فایل صوتی در دسترس نیست.", 404)
 
 @app.post("/api/feedback")
 def feedback():
@@ -289,8 +303,10 @@ def feedback():
         audio_token = secrets.token_urlsafe(32)
         delete_code = secrets.token_urlsafe(16)
         feedback_id = "FB-" + secrets.token_hex(4).upper()
+        created = now()
         db["feedback"].append({"id": feedback_id, "type": d["type"], "message": txt(d.get("message"), 2000),
-                               "contact": contact, "created": now(),
+                               "contact": contact, "created": created,
+                               "admin_status": "دریافت شد", "admin_note": "", "admin_updated": created,
                                "audio_token_hash": hashlib.sha256(audio_token.encode()).hexdigest(),
                                })
         save(db)
