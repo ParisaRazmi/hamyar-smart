@@ -68,3 +68,9 @@ small,.note{color:#5a6475;font-size:.85rem}
 /* دکمه ورود کارکنان و مدیریت */
 .staff-entry{display:inline-block;padding:9px 18px;background:#f2c94c;color:#14284b!important;border:2px solid #b8923a;border-radius:10px;font-weight:900;text-decoration:none;box-shadow:0 2px 5px rgba(0,0,0,.12)}
 .staff-entry:hover,.staff-entry:focus{background:#e6b932;color:#14284b!important}
+
+
+/* برجسته‌سازی راهنمای ورود صوتی */
+.voice-help{margin:10px 0 8px;padding:12px 14px;background:#fff0b8;color:#5b2600;border:2px solid #e08a00;border-right:6px solid #d35400;border-radius:10px;font-weight:900;box-shadow:0 2px 8px rgba(120,70,0,.16)}
+.voice-btn{background:#0b6b57;color:#fff;border:2px solid #064b3d;font-weight:900}
+.voice-btn:focus,.voice-btn:hover{background:#084c40;color:#fff}
