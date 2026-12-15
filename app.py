@@ -34,9 +34,15 @@ def default_db():
         "source": "", "demo": True}]}
 
 # Supabase PostgreSQL stores the complete structured application state.
-SUPABASE_URL = (os.environ.get("SUPABASE_URL") or "").strip().rstrip("/")
+def _clean_env(value):
+    return (value or "").strip().strip('"').strip("'")
+
+SUPABASE_URL = _clean_env(os.environ.get("SUPABASE_URL")).rstrip("/")
 SUPABASE_URL = SUPABASE_URL.removesuffix("/rest/v1")
-SUPABASE_SERVICE_ROLE_KEY = (os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or "").strip()
+# Accept both the established Render variable name and Supabase's newer secret-key name.
+SUPABASE_SERVICE_ROLE_KEY = _clean_env(
+    os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or os.environ.get("SUPABASE_SECRET_KEY")
+)
 SUPABASE_TIMEOUT = 15
 
 def supabase_headers(extra=None):
@@ -127,6 +133,25 @@ def panel():
     return render_template("admin.html")
 
 # ---------- بخش عمومی (کلاینت) ----------
+@app.get("/api/env-check")
+def env_check():
+    """Safe environment diagnostic; never returns credential values."""
+    url = _clean_env(os.environ.get("SUPABASE_URL")).rstrip("/")
+    url = url.removesuffix("/rest/v1")
+    key = _clean_env(
+        os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or os.environ.get("SUPABASE_SECRET_KEY")
+    )
+    return jsonify(
+        names_seen=sorted(k for k in os.environ if k.startswith("SUPABASE")),
+        url_present=bool(url),
+        url_valid=url.startswith("https://") and url.endswith(".supabase.co"),
+        key_present=bool(key),
+        key_length=len(key),
+        key_kind=("sb_secret" if key.startswith("sb_secret_") else
+                  "legacy_jwt" if key.startswith("eyJ") else
+                  "unknown" if key else "missing")
+    )
+
 @app.get("/api/health")
 def health():
     """Safe diagnostic: reports storage connectivity without exposing credentials."""
