@@ -65,9 +65,6 @@ requestForm?.addEventListener('submit',async e=>{
     if(recStatus)recStatus.textContent='حداکثر زمان ضبط: ۹۰ ثانیه؛ پیش از ارسال می‌توانید صدا را گوش کنید.';
   }catch(x){msg(requestForm,x.message,true)}finally{button.disabled=false}
 });
-const feedbackType=$('#y1'), feedbackContact=$('#y3');
-const syncFeedbackContact=()=>{if(!feedbackType||!feedbackContact)return;const required=feedbackType.value==='شکایت';feedbackContact.required=required;feedbackContact.setAttribute('aria-required',String(required));};
-feedbackType?.addEventListener('change',syncFeedbackContact);syncFeedbackContact();
 // ضبط صدای پیشنهاد، انتقاد یا شکایت
 let feedbackAudio=null, feedbackRecorder=null, feedbackStream=null, feedbackChunks=[], feedbackTimer=null;
 const fbBox=$('[data-audio-box="feedback"]'), fbStart=fbBox?.querySelector('.record-start'), fbStop=fbBox?.querySelector('.record-stop'), fbDelete=fbBox?.querySelector('.record-delete'), fbPreview=fbBox?.querySelector('.record-preview'), fbStatus=fbBox?.querySelector('.record-status');
@@ -125,7 +122,6 @@ feedbackForm?.addEventListener('submit',async e=>{
     feedbackForm.reset();feedbackAudio=null;if(fbDelete)fbDelete.disabled=true;if(fbConfirm)fbConfirm.hidden=true;if(fbCheck)fbCheck.checked=false;
     if(fbPreview){fbPreview.pause();fbPreview.removeAttribute('src');fbPreview.hidden=true}
     if(fbStatus)fbStatus.textContent='حداکثر زمان ضبط: ۹۰ ثانیه؛ پیش از ارسال می‌توانید صدا را گوش کنید.';
-    syncFeedbackContact();
   }catch(x){sayFeedback(x.message,true)}finally{button.disabled=false}
 });
 const audioDeleteForm=$('#fad');
