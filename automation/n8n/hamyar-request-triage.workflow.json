@@ -1,0 +1,84 @@
+{
+  "name": "همیار هوشمند - دسته‌بندی درخواست (نسخه آزمایشی)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "hamyar-request-triage",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "hamyar-webhook-001",
+      "name": "دریافت درخواست",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        240,
+        300
+      ],
+      "webhookId": "hamyar-request-triage"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// نمونه اولیه دسته‌بندی همیار؛ بدون ارسال اطلاعات به سرویس هوش مصنوعی بیرونی\nconst input = $input.first().json.body ?? $input.first().json;\nconst normalize = (value) => String(value ?? \"\")\n  .replace(/[يى]/g, \"ی\")\n  .replace(/ك/g, \"ک\")\n  .replace(/[۰-۹]/g, d => \"۰۱۲۳۴۵۶۷۸۹\".indexOf(d))\n  .toLowerCase()\n  .trim();\n\nconst message = String(input.message ?? input.q ?? \"\").trim();\nconst subject = String(input.subject ?? \"\").trim();\nconst text = normalize(subject + \" \" + message);\nconst audience = String(input.audience ?? \"نامشخص\");\n\nif (!message || message.length > 2000) {\n  return [{ json: {\n    ok: false,\n    error: \"متن درخواست الزامی است و باید حداکثر ۲۰۰۰ نویسه باشد.\",\n    status: \"invalid_input\"\n  }}];\n}\n\nconst groups = [\n  { category: \"pension\", label: \"بازنشستگی و مستمری\", words: [\"بازنشست\", \"مستمری\", \"ازکارافتاد\", \"بازماند\", \"سن بازنشستگی\"] },\n  { category: \"insurance_record\", label: \"سوابق بیمه\", words: [\"سابقه\", \"ریز کارکرد\", \"سوابق\", \"روز بیمه\", \"حق بیمه پرداختی\"] },\n  { category: \"employer\", label: \"کارفرمایان و مطالبات\", words: [\"کارفرما\", \"لیست بیمه\", \"ارسال لیست\", \"بدهی\", \"مطالبه\", \"بخشودگی\"] },\n  { category: \"health\", label: \"امور درمان\", words: [\"درمان\", \"دفترچه\", \"بیمارستان\", \"نسخه\", \"دارو\", \"هزینه درمان\"] },\n  { category: \"inspection\", label: \"بازرسی\", words: [\"بازرسی\", \"کارگاه\", \"اشتغال\", \"بازرس\"] },\n  { category: \"complaint\", label: \"شکایت و اعتراض\", words: [\"شکایت\", \"اعتراض\", \"تجدیدنظر\", \"انتقاد\", \"رسیدگی مجدد\"] }\n];\n\nlet selected = { category: \"other\", label: \"سایر موارد\", hits: 0 };\nfor (const group of groups) {\n  const hits = group.words.reduce((sum, word) => sum + (text.includes(normalize(word)) ? 1 : 0), 0);\n  if (hits > selected.hits) selected = { ...group, hits };\n}\n\nconst highRisk = [\"pension\", \"complaint\", \"employer\"].includes(selected.category);\nconst needsHumanReview = true; // تمام پاسخ‌ها در این نمونه نیازمند تأیید کارشناس‌اند\nconst suggestedResponse = selected.category === \"insurance_record\"\n  ? \"درخواست شما درباره سوابق بیمه دریافت شد. برای راهنمایی دقیق، لطفاً از مسیرهای رسمی سازمان وضعیت سوابق خود را بررسی کنید. این متن پیشنهادی است و پاسخ رسمی محسوب نمی‌شود.\"\n  : selected.category === \"pension\"\n  ? \"درخواست شما درباره بازنشستگی یا مستمری شناسایی شد. شرایط هر پرونده به مقررات و اطلاعات پرونده وابسته است؛ درخواست برای بررسی کارشناس پیشنهاد می‌شود.\"\n  : selected.category === \"health\"\n  ? \"درخواست شما در حوزه امور درمان قرار گرفت. برای پاسخ دقیق، موضوع باید با راهنماها و ضوابط معتبر درمانی سازمان تطبیق داده شود.\"\n  : selected.category === \"employer\"\n  ? \"درخواست شما در حوزه کارفرمایان و مطالبات قرار گرفت و برای بررسی تخصصی پیشنهاد می‌شود به کارشناس مربوط ارجاع شود.\"\n  : selected.category === \"complaint\"\n  ? \"پیام شما به‌عنوان شکایت یا اعتراض شناسایی شد و برای رسیدگی باید به کارشناس مربوط ارجاع شود.\"\n  : \"درخواست شما دریافت شد. برای تعیین مسیر دقیق رسیدگی، بررسی کارشناس یا دریافت توضیح تکمیلی لازم است.\";\n\nreturn [{ json: {\n  ok: true,\n  request_id: input.code ?? input.request_id ?? null,\n  audience,\n  category: selected.category,\n  category_label: selected.label,\n  priority: highRisk ? \"review\" : \"normal\",\n  needs_human_review: needsHumanReview,\n  suggested_response: suggestedResponse,\n  status: \"pending_review\",\n  classification_method: \"rule_based_prototype\",\n  official_response: false,\n  note: \"این نسخه آزمایشی بر پایه کلیدواژه کار می‌کند؛ پاسخ رسمی یا تصمیم سازمانی صادر نمی‌کند.\"\n}}];"
+      },
+      "id": "hamyar-classify-001",
+      "name": "تحلیل و دسته‌بندی اولیه",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": "={{ $json.ok === false ? 400 : 200 }}"
+        }
+      },
+      "id": "hamyar-response-001",
+      "name": "بازگرداندن نتیجه",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        780,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "دریافت درخواست": {
+      "main": [
+        [
+          {
+            "node": "تحلیل و دسته‌بندی اولیه",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "تحلیل و دسته‌بندی اولیه": {
+      "main": [
+        [
+          {
+            "node": "بازگرداندن نتیجه",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true
+  },
+  "pinData": {},
+  "tags": []
+}
