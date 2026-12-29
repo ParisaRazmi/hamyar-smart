@@ -1,0 +1,17 @@
+{
+  "source_id": "KB-EXAMPLE-000",
+  "title": "عنوان دقیق سند رسمی",
+  "issuer": "مرجع صادرکننده",
+  "document_number": null,
+  "issue_date": null,
+  "effective_from": null,
+  "effective_to": null,
+  "source_url": null,
+  "version": "1",
+  "owner_unit": "واحد مسئول تأیید محتوا",
+  "reviewed_by": null,
+  "reviewed_at": null,
+  "status": "draft",
+  "allowed_topics": [],
+  "notes": "این فقط الگو است؛ تا زمان تکمیل و تأیید، برای پاسخ‌گویی استفاده نشود."
+}
