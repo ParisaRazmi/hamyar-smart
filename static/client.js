@@ -163,6 +163,7 @@ $$('[data-voice-for]').forEach(button=>{
     recognition.continuous=false;
     recognition.interimResults=true;
     let finalText='';
+    const baseText=target.value.trim();
     recognition.onstart=()=>{
       listening=true;button.textContent='⏹ توقف گفتار';
       msg(form,'در حال شنیدن… فارسی صحبت کنید. پس از پایان، متن را بررسی و در صورت نیاز ویرایش کنید.');
@@ -174,7 +175,7 @@ $$('[data-voice-for]').forEach(button=>{
         if(event.results[i].isFinal)finalText+=part;
         else interim+=part;
       }
-      target.value=(target.value.trim()?target.value.trim()+' ':'')+finalText+interim;
+      target.value=(baseText?baseText+' ':'')+finalText+interim;
       target.dispatchEvent(new Event('input',{bubbles:true}));
       target.focus();
     };
