@@ -107,6 +107,89 @@ def save(db):
         json.dump(db, f, ensure_ascii=False, indent=1)
     os.replace(tmp, DB_PATH)
 
+
+# ---------- ذخیره‌سازی خصوصی فایل‌های صوتی ----------
+AUDIO_BUCKET = "hamyar-audio"
+AUDIO_MAX_BYTES = 10 * 1024 * 1024
+
+def _audio_storage_headers(extra=None):
+    headers = supabase_headers(extra)
+    headers.setdefault("Cache-Control", "no-store")
+    return headers
+
+def _ensure_audio_bucket():
+    """Create the private bucket on first use; keep service credentials server-side."""
+    url = f"{SUPABASE_URL}/storage/v1/bucket/{AUDIO_BUCKET}"
+    response = requests.get(url, headers=_audio_storage_headers(), timeout=SUPABASE_TIMEOUT)
+    if response.status_code == 200:
+        return
+    if response.status_code != 404:
+        response.raise_for_status()
+    created = requests.post(
+        f"{SUPABASE_URL}/storage/v1/bucket",
+        headers=_audio_storage_headers({"Content-Type": "application/json"}),
+        json={"id": AUDIO_BUCKET, "name": AUDIO_BUCKET, "public": False,
+              "file_size_limit": AUDIO_MAX_BYTES,
+              "allowed_mime_types": ["audio/webm", "audio/mp4", "audio/ogg",
+                                     "audio/wav", "audio/x-wav", "audio/mpeg"]},
+        timeout=SUPABASE_TIMEOUT
+    )
+    if created.status_code not in (200, 201, 409):
+        created.raise_for_status()
+
+def store_audio(audio, mime, namespace, extension):
+    """Store production audio privately; local disk is only for local development."""
+    filename = secrets.token_hex(16)
+    if supabase_configured():
+        _ensure_audio_bucket()
+        object_path = f"{namespace}/{filename}{extension}"
+        content = audio.read(AUDIO_MAX_BYTES + 1)
+        if len(content) > AUDIO_MAX_BYTES:
+            raise ValueError("حجم فایل صوتی بیش از حد مجاز است.")
+        response = requests.post(
+            f"{SUPABASE_URL}/storage/v1/object/{AUDIO_BUCKET}/{object_path}",
+            headers=_audio_storage_headers({"Content-Type": mime, "x-upsert": "false"}),
+            data=content, timeout=SUPABASE_TIMEOUT
+        )
+        response.raise_for_status()
+        return "sb:" + object_path
+    audio_dir = os.path.join(DATA_DIR, "audio")
+    os.makedirs(audio_dir, exist_ok=True)
+    local_name = filename + extension
+    audio.save(os.path.join(audio_dir, local_name))
+    return local_name
+
+def read_audio(audio_file):
+    """Read private Supabase objects or legacy local files."""
+    if str(audio_file).startswith("sb:"):
+        object_path = str(audio_file)[3:]
+        response = requests.get(
+            f"{SUPABASE_URL}/storage/v1/object/authenticated/{AUDIO_BUCKET}/{object_path}",
+            headers=_audio_storage_headers(), timeout=SUPABASE_TIMEOUT
+        )
+        response.raise_for_status()
+        from io import BytesIO
+        return BytesIO(response.content)
+    path = os.path.join(DATA_DIR, "audio", os.path.basename(str(audio_file)))
+    if not os.path.isfile(path):
+        raise FileNotFoundError(path)
+    return path
+
+def remove_audio(audio_file):
+    """Delete from private Supabase storage or legacy local disk."""
+    if str(audio_file).startswith("sb:"):
+        object_path = str(audio_file)[3:]
+        response = requests.delete(
+            f"{SUPABASE_URL}/storage/v1/object/{AUDIO_BUCKET}",
+            headers=_audio_storage_headers({"Content-Type": "application/json"}),
+            json={"prefixes": [object_path]}, timeout=SUPABASE_TIMEOUT
+        )
+        response.raise_for_status()
+        return
+    path = os.path.join(DATA_DIR, "audio", os.path.basename(str(audio_file)))
+    if os.path.isfile(path):
+        os.remove(path)
+
 def txt(v, n):
     return str(v or "").strip()[:n]
 
@@ -226,11 +309,11 @@ def upload_request_audio(code):
             return err("اجازه بارگذاری صدا معتبر نیست.", 403)
         if item.get("audio_file"):
             return err("برای این درخواست قبلاً پیام صوتی ثبت شده است.")
-        audio_dir = os.path.join(DATA_DIR, "audio")
-        os.makedirs(audio_dir, exist_ok=True)
-        filename = secrets.token_hex(16) + ext
-        audio.save(os.path.join(audio_dir, filename))
-        item["audio_file"] = filename
+        try:
+            item["audio_file"] = store_audio(audio, mime, f"requests/{code}", ext)
+        except (requests.RequestException, OSError, ValueError):
+            app.logger.exception("Request audio storage failed")
+            return err("ذخیره فایل صوتی انجام نشد؛ لطفاً بعداً دوباره تلاش کنید.", 503)
         item["audio_type"] = mime
         save(db)
     return jsonify(ok=True)
@@ -243,13 +326,17 @@ def admin_request_audio(code):
         item = next((r for r in db["requests"] if r["code"] == code.strip().upper()), None)
         if not item or not item.get("audio_file"):
             return err("فایل صوتی برای این درخواست وجود ندارد.", 404)
-        path = os.path.join(DATA_DIR, "audio", os.path.basename(item["audio_file"]))
-        if not os.path.isfile(path):
-            return err("فایل صوتی در دسترس نیست؛ ممکن است فضای موقت سرور پاک شده باشد.", 404)
+        try:
+            source = read_audio(item["audio_file"])
+        except FileNotFoundError:
+            return err("فایل صوتی در فضای ذخیره‌سازی پیدا نشد.", 404)
+        except requests.RequestException:
+            app.logger.exception("Request audio download failed")
+            return err("دریافت فایل صوتی از فضای ذخیره‌سازی ناموفق بود.", 503)
         item.setdefault("audio_viewed_at", now())
         save(db)
         mime = item.get("audio_type", "application/octet-stream")
-    return send_file(path, mimetype=mime, as_attachment=False)
+    return send_file(source, mimetype=mime, as_attachment=False, download_name="message-audio")
 @app.get("/api/track/<code>")
 def track(code):
     # کدهای HM (درخواست) و FB (پیشنهاد، انتقاد و شکایت)؛ ارقام فارسی و عربی نیز پذیرفته می‌شوند.
@@ -283,11 +370,15 @@ def track_request_audio(code):
     if item is None:
         item = next((r for r in db["feedback"] if r.get("id", "").strip().upper() == normalized), None)
     if item and item.get("audio_file"):
-        path = os.path.join(DATA_DIR, "audio", os.path.basename(item["audio_file"]))
-        if not os.path.isfile(path):
-            return err("فایل صوتی در دسترس نیست؛ ممکن است فضای ذخیره‌سازی موقت سرور پاک شده باشد.", 404)
-        return send_file(path, mimetype=item.get("audio_type", "application/octet-stream"),
-                         as_attachment=False, conditional=True)
+        try:
+            source = read_audio(item["audio_file"])
+        except FileNotFoundError:
+            return err("فایل صوتی در فضای ذخیره‌سازی پیدا نشد.", 404)
+        except requests.RequestException:
+            app.logger.exception("Public audio playback failed")
+            return err("دریافت فایل صوتی از فضای ذخیره‌سازی ناموفق بود.", 503)
+        return send_file(source, mimetype=item.get("audio_type", "application/octet-stream"),
+                         as_attachment=False, download_name="message-audio")
     return err("برای این پیام فایل صوتی در دسترس نیست.", 404)
 
 @app.post("/api/feedback")
@@ -333,11 +424,11 @@ def upload_feedback_audio():
             return err("اجازه بارگذاری صدا معتبر نیست.", 403)
         if item.get("audio_file"):
             return err("برای این پیام قبلاً فایل صوتی ثبت شده است.")
-        audio_dir = os.path.join(DATA_DIR, "audio")
-        os.makedirs(audio_dir, exist_ok=True)
-        filename = secrets.token_hex(16) + ext
-        audio.save(os.path.join(audio_dir, filename))
-        item["audio_file"] = filename
+        try:
+            item["audio_file"] = store_audio(audio, mime, f"feedback/{item['id']}", ext)
+        except (requests.RequestException, OSError, ValueError):
+            app.logger.exception("Feedback audio storage failed")
+            return err("ذخیره فایل صوتی انجام نشد؛ لطفاً بعداً دوباره تلاش کنید.", 503)
         item["audio_type"] = mime
         save(db)
     return jsonify(ok=True)
@@ -361,12 +452,11 @@ def delete_submitted_audio():
         filename = item.get("audio_file")
         if not filename:
             return err("برای این پیام فایل صوتی فعالی وجود ندارد.", 404)
-        path = os.path.join(DATA_DIR, "audio", os.path.basename(filename))
-        if os.path.isfile(path):
-            try:
-                os.remove(path)
-            except OSError:
-                return err("حذف فایل صوتی از فضای ذخیره‌سازی انجام نشد؛ دوباره تلاش کنید.", 500)
+        try:
+            remove_audio(filename)
+        except (requests.RequestException, OSError):
+            app.logger.exception("Audio deletion failed")
+            return err("حذف فایل صوتی از فضای ذخیره‌سازی انجام نشد؛ دوباره تلاش کنید.", 500)
         item.pop("audio_file", None)
         item.pop("audio_type", None)
         item.pop("audio_token_hash", None)
@@ -382,13 +472,17 @@ def admin_feedback_audio(feedback_id):
         item = next((r for r in db["feedback"] if r.get("id") == feedback_id), None)
         if not item or not item.get("audio_file"):
             return err("فایل صوتی برای این پیام وجود ندارد.", 404)
-        path = os.path.join(DATA_DIR, "audio", os.path.basename(item["audio_file"]))
-        if not os.path.isfile(path):
-            return err("فایل صوتی در دسترس نیست؛ ممکن است فضای موقت سرور پاک شده باشد.", 404)
+        try:
+            source = read_audio(item["audio_file"])
+        except FileNotFoundError:
+            return err("فایل صوتی در فضای ذخیره‌سازی پیدا نشد.", 404)
+        except requests.RequestException:
+            app.logger.exception("Feedback audio download failed")
+            return err("دریافت فایل صوتی از فضای ذخیره‌سازی ناموفق بود.", 503)
         item.setdefault("audio_viewed_at", now())
         save(db)
         mime = item.get("audio_type", "application/octet-stream")
-    return send_file(path, mimetype=mime, as_attachment=False)
+    return send_file(source, mimetype=mime, as_attachment=False, download_name="message-audio")
 
 @app.post("/api/survey")
 def survey():
