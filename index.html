@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#14284b">
+<link rel="manifest" href="/manifest.json">
 <title>همیار هوشمند سازمان تأمین اجتماعی</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
@@ -119,5 +121,10 @@
   <small>نمونهٔ آموزشی و مستقل؛ این وب‌سایت به سامانه‌های رسمی سازمان متصل نیست.</small>
 </footer>
 <script src="/static/client.js?v=20261230-fa1"></script>
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("/service-worker.js").catch(() => {}));
+}
+</script>
 </body>
 </html>
