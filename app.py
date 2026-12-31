@@ -543,5 +543,49 @@ def g_del(gid):
         save(db)
     return jsonify(ok=True)
 
+# ---------- تبدیل گفتار فارسی به متن ----------
+@app.post("/api/speech/transcribe")
+def speech_transcribe():
+    speech_key = _clean_env(os.environ.get("AZURE_SPEECH_KEY"))
+    speech_region = _clean_env(os.environ.get("AZURE_SPEECH_REGION")).lower()
+    if not speech_key or not speech_region:
+        return err("موتور تبدیل گفتار فارسی هنوز روی سرور فعال نشده است.", 503)
+    if not speech_region.isalnum():
+        return err("تنظیم منطقه سرویس گفتار معتبر نیست.", 500)
+    if request.mimetype != "audio/wav":
+        return err("قالب صدای ارسالی پشتیبانی نمی‌شود.", 415)
+    audio = request.get_data(cache=False)
+    if len(audio) < 1600 or len(audio) > 8 * 1024 * 1024 or audio[:4] != b"RIFF":
+        return err("فایل صوتی خالی، نامعتبر یا بزرگ‌تر از حد مجاز است.", 400)
+    endpoint = f"https://{speech_region}.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1"
+    try:
+        response = requests.post(
+            endpoint,
+            params={"language": "fa-IR", "format": "simple"},
+            headers={
+                "Ocp-Apim-Subscription-Key": speech_key,
+                "Content-Type": "audio/wav; codecs=audio/pcm; samplerate=16000",
+                "Accept": "application/json",
+            },
+            data=audio,
+            timeout=35,
+        )
+    except requests.RequestException:
+        return err("ارتباط با سرویس تبدیل گفتار برقرار نشد؛ دوباره تلاش کنید.", 502)
+    if response.status_code in (401, 403):
+        return err("دسترسی سرویس تبدیل گفتار تأیید نشد؛ تنظیم کلید و منطقه باید بررسی شود.", 503)
+    if response.status_code == 429:
+        return err("سرویس تبدیل گفتار موقتاً شلوغ است؛ کمی بعد دوباره تلاش کنید.", 429)
+    if response.status_code != 200:
+        return err("سرویس تبدیل گفتار پاسخ معتبر نداد؛ بعداً دوباره تلاش کنید.", 502)
+    try:
+        result = response.json()
+    except ValueError:
+        return err("پاسخ سرویس تبدیل گفتار قابل خواندن نبود.", 502)
+    transcript = txt(result.get("DisplayText"), 4000)
+    if result.get("RecognitionStatus") != "Success" or not transcript:
+        return err("گفتاری تشخیص داده نشد؛ دوباره و واضح‌تر صحبت کنید.", 422)
+    return jsonify(text=transcript, language="fa-IR")
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))
