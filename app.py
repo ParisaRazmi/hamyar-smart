@@ -547,17 +547,17 @@ def g_del(gid):
 @app.post("/api/speech/transcribe")
 def speech_transcribe():
     speech_key = _clean_env(os.environ.get("AZURE_SPEECH_KEY"))
-    speech_region = _clean_env(os.environ.get("AZURE_SPEECH_REGION")).lower()
-    if not speech_key or not speech_region:
+    speech_endpoint = _clean_env(os.environ.get("AZURE_SPEECH_ENDPOINT")).rstrip("/")
+    if not speech_key or not speech_endpoint:
         return err("موتور تبدیل گفتار فارسی هنوز روی سرور فعال نشده است.", 503)
-    if not speech_region.isalnum():
-        return err("تنظیم منطقه سرویس گفتار معتبر نیست.", 500)
+    if not speech_endpoint.startswith("https://") or "?" in speech_endpoint:
+        return err("نشانی سرویس گفتار معتبر نیست.", 500)
     if request.mimetype != "audio/wav":
         return err("قالب صدای ارسالی پشتیبانی نمی‌شود.", 415)
     audio = request.get_data(cache=False)
     if len(audio) < 1600 or len(audio) > 8 * 1024 * 1024 or audio[:4] != b"RIFF":
         return err("فایل صوتی خالی، نامعتبر یا بزرگ‌تر از حد مجاز است.", 400)
-    endpoint = f"https://{speech_region}.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1"
+    endpoint = speech_endpoint + "/stt/speech/recognition/conversation/cognitiveservices/v1"
     try:
         response = requests.post(
             endpoint,
