@@ -144,55 +144,99 @@ bind('#fa','/api/assistant',d=>({q:d.q}),d=>d.answer+' '+(d.note||''));
 const tf=$('#ft'), trackingDetails=$('#tracking-details');if(tf)tf.addEventListener('submit',async e=>{e.preventDefault();if(trackingDetails){trackingDetails.hidden=true;trackingDetails.replaceChildren()}try{const code=$('#t1').value.trim();if(!code)throw Error('کد پیگیری را وارد کنید.');const d=await api('/api/track/'+encodeURIComponent(code));msg(tf,'وضعیت: '+d.status+(d.note?' — '+d.note:''));if(trackingDetails){trackingDetails.hidden=false;const add=(tag,label,value)=>{if(!value)return;const p=document.createElement(tag);if(label){const b=document.createElement('b');b.textContent=label+' ';p.append(b)}p.append(document.createTextNode(value));trackingDetails.append(p)};const title=document.createElement('h3');title.textContent=d.kind==='feedback'?'جزئیات پیشنهاد یا شکایت شما':'جزئیات درخواست شما';trackingDetails.append(title);add('p','کد مرجع:',d.code);add('p',d.kind==='feedback'?'نوع پیام:':'موضوع:',d.subject);add('p','متن پیام ثبت‌شده:',d.message);add('p','تاریخ ثبت:',d.created);if(d.has_audio){const heading=document.createElement('p'),strong=document.createElement('b');strong.textContent='پیام صوتی شما';heading.append(strong);trackingDetails.append(heading);const audio=document.createElement('audio');audio.controls=true;audio.preload='none';audio.src='/api/track/'+encodeURIComponent(d.code)+'/audio';audio.style.width='100%';trackingDetails.append(audio);const note=document.createElement('small');note.textContent='پخش این فایل توسط خود شما، به معنی شنیده‌شدن توسط کارشناس نیست و امکان حذف ویس را نمی‌بندد.';trackingDetails.append(note)}else{add('p','پیام صوتی:','برای این درخواست فایل صوتی ثبت نشده است.')}}}catch(x){msg(tf,x.message,true)}});
 let loaded=false;async function guides(){const c=$('#gl');if(!c||loaded)return;c.textContent='در حال دریافت راهنما…';try{const a=await api('/api/guides');c.replaceChildren();a.forEach(g=>{const x=document.createElement('article'),h=document.createElement('h3'),p=document.createElement('p');x.className='box';h.textContent=g.title;p.textContent=g.body;x.append(h,p);c.append(x)});if(!a.length)c.textContent='راهنمایی ثبت نشده است.';loaded=true}catch(e){c.textContent=e.message}}
 
-// گفتار به متن فارسی: در مرورگرهای پشتیبان از fa-IR استفاده می‌شود؛ در غیر این صورت راهنمای میکروفون صفحه‌کلید نمایش داده می‌شود.
-const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+// تبدیل گفتار فارسی به متن با ضبط امن در مرورگر و پردازش سمت سرور
 $$('[data-voice-for]').forEach(button=>{
-  let recognition=null, listening=false;
-  button.addEventListener('click',()=>{
-    const target=document.getElementById(button.dataset.voiceFor);
-    const form=button.closest('form');
-    if(!target||!form)return;
-    if(!SpeechRecognition){
-      target.focus();
-      msg(form,'این مرورگر تشخیص گفتار فارسی داخلی را پشتیبانی نمی‌کند. از میکروفونِ روی صفحه‌کلید استفاده کنید و زبان آن را فارسی بگذارید؛ متن پیش از ارسال قابل ویرایش است.');
-      return;
+  let recording=false, stream=null, audioContext=null, source=null, processor=null;
+  let chunks=[], timer=null;
+  const target=document.getElementById(button.dataset.voiceFor);
+  const form=button.closest('form');
+  if(!target||!form)return;
+  const setStatus=(text,bad=false)=>msg(form,text,bad);
+  const stopTracks=()=>{
+    try{processor?.disconnect();source?.disconnect()}catch(e){}
+    stream?.getTracks().forEach(track=>track.stop());
+    stream=null;processor=null;source=null;
+    if(audioContext){audioContext.close().catch(()=>{});audioContext=null;}
+  };
+  const encodeWav=(input,inputRate)=>{
+    const rate=16000, ratio=inputRate/rate;
+    const length=Math.floor(input.length/ratio);
+    const samples=new Float32Array(length);
+    for(let i=0;i<length;i++){
+      const pos=i*ratio, index=Math.floor(pos), next=Math.min(index+1,input.length-1);
+      const fraction=pos-index;
+      samples[i]=input[index]*(1-fraction)+input[next]*fraction;
     }
-    if(listening){recognition?.stop();return;}
-    recognition=new SpeechRecognition();
-    recognition.lang='fa-IR';
-    recognition.continuous=false;
-    recognition.interimResults=true;
-    let finalText='';
-    const baseText=target.value.trim();
-    recognition.onstart=()=>{
-      listening=true;button.textContent='⏹ توقف گفتار';
-      msg(form,'در حال شنیدن… فارسی صحبت کنید. پس از پایان، متن را بررسی و در صورت نیاز ویرایش کنید.');
-    };
-    recognition.onresult=event=>{
-      let interim='';
-      for(let i=event.resultIndex;i<event.results.length;i++){
-        const part=event.results[i][0]?.transcript||'';
-        if(event.results[i].isFinal)finalText+=part;
-        else interim+=part;
-      }
-      target.value=(baseText?baseText+' ':'')+finalText+interim;
+    const buffer=new ArrayBuffer(44+samples.length*2), view=new DataView(buffer);
+    const write=(offset,value)=>{for(let i=0;i<value.length;i++)view.setUint8(offset+i,value.charCodeAt(i));};
+    write(0,'RIFF');view.setUint32(4,36+samples.length*2,true);write(8,'WAVE');
+    write(12,'fmt ');view.setUint32(16,16,true);view.setUint16(20,1,true);
+    view.setUint16(22,1,true);view.setUint32(24,rate,true);view.setUint32(28,rate*2,true);
+    view.setUint16(32,2,true);view.setUint16(34,16,true);write(36,'data');
+    view.setUint32(40,samples.length*2,true);
+    for(let i=0;i<samples.length;i++){
+      const value=Math.max(-1,Math.min(1,samples[i]));
+      view.setInt16(44+i*2,value<0?value*0x8000:value*0x7fff,true);
+    }
+    return new Blob([buffer],{type:'audio/wav'});
+  };
+  const finish=async()=>{
+    if(!recording)return;
+    recording=false;clearTimeout(timer);
+    button.disabled=true;button.textContent='در حال تبدیل گفتار…';
+    const rate=audioContext?.sampleRate||48000;
+    stopTracks();
+    try{
+      const total=chunks.reduce((sum,item)=>sum+item.length,0);
+      if(total<1600)throw Error('صدای کافی دریافت نشد؛ دوباره صحبت کنید.');
+      const merged=new Float32Array(total);let offset=0;
+      chunks.forEach(item=>{merged.set(item,offset);offset+=item.length;});
+      chunks=[];
+      const wav=encodeWav(merged,rate);
+      if(wav.size>8*1024*1024)throw Error('حجم صدای ضبط‌شده بیش از حد مجاز است.');
+      setStatus('صدای شما دریافت شد؛ در حال تبدیل به متن فارسی…');
+      const response=await fetch('/api/speech/transcribe',{
+        method:'POST',headers:{'Content-Type':'audio/wav','Accept':'application/json'},
+        credentials:'same-origin',body:wav
+      });
+      let result={};try{result=await response.json()}catch(e){}
+      if(!response.ok)throw Error(result.error||'تبدیل گفتار به متن انجام نشد.');
+      const transcript=(result.text||'').trim();
+      if(!transcript)throw Error('متنی از صدای شما تشخیص داده نشد؛ کمی آهسته‌تر و نزدیک‌تر به میکروفن صحبت کنید.');
+      const existing=target.value.trim();
+      target.value=existing?existing+' '+transcript:transcript;
       target.dispatchEvent(new Event('input',{bubbles:true}));
       target.focus();
-    };
-    recognition.onerror=event=>{
-      const messages={
-        'not-allowed':'اجازه دسترسی به میکروفون داده نشد. مجوز میکروفون مرورگر را بررسی کنید.',
-        'no-speech':'صدایی تشخیص داده نشد؛ دوباره تلاش کنید.',
-        'language-not-supported':'تشخیص گفتار فارسی در این مرورگر در دسترس نیست؛ از میکروفون صفحه‌کلید فارسی استفاده کنید.',
-        'network':'ارتباط لازم برای تشخیص گفتار برقرار نشد؛ از میکروفون صفحه‌کلید فارسی استفاده کنید.'
+      setStatus('متن فارسی وارد شد. آن را بررسی و در صورت نیاز اصلاح کنید.');
+    }catch(error){setStatus(error.message||'تبدیل گفتار انجام نشد؛ دوباره تلاش کنید.',true);}
+    finally{button.disabled=false;button.textContent='🎙 شروع گفتار فارسی';}
+  };
+  button.addEventListener('click',async()=>{
+    if(recording){await finish();return;}
+    if(!navigator.mediaDevices?.getUserMedia||!(window.AudioContext||window.webkitAudioContext)){
+      setStatus('این مرورگر امکان دسترسی به میکروفن را فراهم نمی‌کند. از مرورگر به‌روز و اتصال امن سایت استفاده کنید.',true);return;
+    }
+    try{
+      chunks=[];
+      stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+      const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+      audioContext=new AudioContextClass();
+      await audioContext.resume();
+      source=audioContext.createMediaStreamSource(stream);
+      processor=audioContext.createScriptProcessor(4096,1,1);
+      const silent=audioContext.createGain();silent.gain.value=0;
+      processor.onaudioprocess=event=>{
+        if(recording)chunks.push(new Float32Array(event.inputBuffer.getChannelData(0)));
       };
-      msg(form,messages[event.error]||'تشخیص گفتار انجام نشد. می‌توانید از میکروفون صفحه‌کلید فارسی استفاده کنید.',true);
-    };
-    recognition.onend=()=>{
-      listening=false;button.textContent='🎙 شروع گفتار فارسی';
-      if(finalText.trim())msg(form,'متن فارسی وارد شد. لطفاً آن را بازبینی و سپس ارسال کنید.');
-    };
-    try{recognition.start()}catch(error){listening=false;button.textContent='🎙 شروع گفتار فارسی';msg(form,'شروع میکروفون ممکن نشد؛ دوباره بزنید یا از میکروفون صفحه‌کلید فارسی استفاده کنید.',true);}
+      source.connect(processor);processor.connect(silent);silent.connect(audioContext.destination);
+      recording=true;button.textContent='⏹ پایان ضبط و تبدیل متن';
+      setStatus('در حال ضبط؛ فارسی صحبت کنید. برای پایان، همین دکمه را بزنید.');
+      timer=setTimeout(finish,45000);
+    }catch(error){
+      stopTracks();
+      setStatus(error.name==='NotAllowedError'?'اجازه استفاده از میکروفن داده نشد؛ مجوز میکروفن Safari را فعال کنید.':'میکروفن شروع نشد. اتصال امن سایت و مجوز میکروفن را بررسی کنید.',true);
+      button.textContent='🎙 شروع گفتار فارسی';button.disabled=false;
+    }
   });
 });
 show('home');
