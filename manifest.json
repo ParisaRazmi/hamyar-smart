@@ -1,0 +1,12 @@
+{
+  "name": "همیار هوشمند تأمین اجتماعی",
+  "short_name": "همیار",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#faf6ec",
+  "theme_color": "#14284b",
+  "description": "همراهی هوشمند، پاسخ‌گویی شایسته"
+}
