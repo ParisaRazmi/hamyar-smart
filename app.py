@@ -409,6 +409,54 @@ def survey():
 def guides():
     return jsonify(load()["guides"])
 
+@app.post("/api/transcribe")
+def transcribe_audio():
+    """Convert a visitor's Persian speech to editable text using server-side transcription."""
+    audio = request.files.get("audio")
+    if not audio or not audio.filename:
+        return err("صدایی برای تبدیل به متن دریافت نشد.")
+    api_key = _clean_env(os.environ.get("OPENAI_API_KEY"))
+    if not api_key:
+        return err("سرویس تبدیل گفتار هنوز در تنظیمات سرور فعال نشده است.", 503)
+    mime = (audio.mimetype or "").lower().split(";")[0].strip()
+    allowed = {
+        "audio/webm": "speech.webm",
+        "audio/mp4": "speech.mp4",
+        "audio/ogg": "speech.ogg",
+        "audio/wav": "speech.wav",
+        "audio/x-wav": "speech.wav",
+        "audio/mpeg": "speech.mp3",
+        "audio/m4a": "speech.m4a",
+    }
+    filename = allowed.get(mime)
+    if not filename:
+        return err("قالب صدای ضبط‌شده پشتیبانی نمی‌شود.")
+    try:
+        audio.stream.seek(0)
+        response = requests.post(
+            "https://api.openai.com/v1/audio/transcriptions",
+            headers={"Authorization": f"Bearer {api_key}"},
+            files={"file": (filename, audio.stream, mime)},
+            data={
+                "model": "gpt-4o-mini-transcribe",
+                "language": "fa",
+                "prompt": "گفتار فارسی ایران. واژه‌ها را دقیقاً مطابق گفتار بنویس؛ متن را ترجمه یا خلاصه نکن. نام‌ها و اصطلاحات اداری را تا حد امکان به فارسی بنویس."
+            },
+            timeout=120
+        )
+        response.raise_for_status()
+        result = response.json()
+        transcript = txt(result.get("text"), 4000)
+        if not transcript:
+            return err("گفتاری قابل تشخیص نبود؛ لطفاً نزدیک‌تر و واضح‌تر صحبت کنید.", 422)
+        return jsonify(text=transcript)
+    except requests.Timeout:
+        return err("تبدیل صدا بیش از حد طول کشید؛ دوباره تلاش کنید.", 504)
+    except requests.RequestException as exc:
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        app.logger.exception("Speech transcription failed (HTTP %s)", status)
+        return err("سرویس تبدیل گفتار موقتاً پاسخ نداد. لطفاً دوباره تلاش کنید.", 502)
+
 @app.post("/api/assistant")  # نمونهٔ آزمایشی: جست‌وجوی ساده در راهنماها، نه پاسخ رسمی
 def assistant():
     q = txt((request.get_json(silent=True) or {}).get("q"), 300)
