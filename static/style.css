@@ -74,3 +74,44 @@ small,.note{color:#5a6475;font-size:.85rem}
 .voice-help{margin:10px 0 8px;padding:12px 14px;background:#fff176;color:#14284b;border:2px solid #4a9fe0;border-right:6px solid #4a9fe0;border-radius:10px;font-weight:900;box-shadow:0 2px 8px rgba(120,70,0,.16)}
 .voice-btn{background:#fff176;color:#14284b;border:2px solid #4a9fe0;font-weight:900}
 .voice-btn:focus,.voice-btn:hover{background:#ffeb3b;color:#14284b}
+
+
+/* بازطراحی صفحه نخست همیار؛ ساختار و فرم‌های عملیاتی موجود حفظ شده‌اند */
+body{background:#dceeff;color:#102b55}
+.site-header{min-height:108px;padding:14px 24px;display:flex;flex-direction:row-reverse;justify-content:flex-start;gap:18px;align-items:center;background:linear-gradient(110deg,#071d4b,#0b3979 68%,#09214d);border-bottom:4px solid #d4af37}
+.site-header .brand-mark{width:82px;height:82px;flex:0 0 82px;display:grid;place-items:center;background:transparent}
+.site-header .brand-mark img{width:76px;height:76px;object-fit:contain;background:transparent;border-radius:0}
+.site-header .brand-copy{margin-left:auto;text-align:right}
+.site-header h1{font-size:1.35rem;color:#fff}
+.site-header p{color:#f4dda0}
+.main-nav{justify-content:center;align-items:center;gap:0;padding:10px 14px;background:#08265b;border-bottom:3px solid #d4af37;box-shadow:0 5px 16px #061b4930}
+.main-nav button{border:0;border-left:1px solid #6680a8;border-radius:0;background:transparent;color:#fff;padding:8px 18px;font-weight:700}
+.main-nav button[aria-current=true],.main-nav button:hover{background:#0868db;color:#fff;border-radius:9px}
+.main-nav .nav-staff{margin-right:12px;white-space:nowrap}
+main{max-width:none;margin:0;padding:0 0 24px}
+.home-landing{min-height:calc(100vh - 270px);padding:36px clamp(16px,5vw,76px) 24px;background:linear-gradient(180deg,rgba(7,39,92,.06),rgba(7,39,92,.10)),url('/static/hamyar-sky.jpg') center 48%/cover no-repeat;position:relative;overflow:hidden}
+.hero-copy{max-width:1200px;margin:0 auto;min-height:300px;display:flex;align-items:center;justify-content:center;gap:28px;position:relative}
+.hero-title-wrap{text-align:center;flex:1}
+.hero-title-wrap h2{font-family:Tahoma,serif;font-size:clamp(2rem,4vw,3.6rem);font-weight:900;color:#082d69;text-shadow:0 2px 0 #fff,0 4px 12px #fff9;margin:0}
+.hero-tagline{display:flex;align-items:center;justify-content:center;gap:14px;color:#073a7b;font-size:clamp(1rem,1.7vw,1.35rem);font-weight:900;text-shadow:0 1px 5px #fff}
+.hero-tagline span{width:54px;height:2px;background:#d4af37}
+.hero-orb{width:210px;height:210px;flex:0 0 210px;position:relative;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 32% 25%,#e8f8ff 0 3%,#65b6f1 13%,#0871bf 48%,#07336e 76%,#061d4a 100%);border:3px solid #d7ecff;box-shadow:inset -18px -18px 34px #061b6a88,inset 12px 10px 25px #fff9,0 12px 28px #062b6b55}
+.orb-ring{position:absolute;width:260px;height:88px;border:13px solid #d4af37;border-left-color:#fff0a5;border-right-color:#9a6d16;border-radius:50%;transform:rotate(-19deg);box-shadow:0 5px 10px #092b5c55}
+.orb-family{font-size:3.4rem;letter-spacing:-12px;color:#fff;text-shadow:0 3px 8px #05245d;z-index:1}
+.home-actions{max-width:1480px;margin:10px auto 26px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:18px;position:relative}
+.home-tile{min-height:142px;border:1px solid #c4d9f2;border-bottom:9px solid #eac65d;border-radius:23px;background:linear-gradient(145deg,#fff,#e7f2ff);color:#082d69;box-shadow:0 8px 18px #08285b35;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font:inherit;font-weight:900;cursor:pointer;transition:transform .18s,box-shadow .18s}
+.home-tile:hover{transform:translateY(-4px);box-shadow:0 13px 22px #08285b45}
+.tile-icon{font-family:Arial,sans-serif;font-size:3rem;line-height:1.25;color:#073d8b;font-weight:900}
+.home-tile b{font-size:1.04rem}
+.audience-band{max-width:1240px;margin:0 auto 14px;display:flex;align-items:center;justify-content:space-around;gap:12px;padding:12px 22px;border-radius:45px;background:#f5f9ffed;color:#092c66;box-shadow:0 5px 18px #09285b2c;font-weight:800;text-align:center}
+.audience-band strong{background:#092d68;color:#fff;border-radius:30px;padding:8px 18px;white-space:nowrap}
+.audience-band span+span{border-right:2px solid #d4af37;padding-right:18px}
+.home-disclaimer{text-align:center;color:#0b3975;font-size:.8rem;font-weight:700;margin:10px 0 0;text-shadow:0 1px 4px #fff}
+.site-footer{margin-top:0;border-top:5px solid #d4af37;background:linear-gradient(110deg,#061a48,#0b3474);display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;gap:12px;padding:20px 28px}
+.site-footer .qr-panel{grid-row:span 4;margin:0 auto;background:#fff}
+.site-footer .footer-title{font-size:1.2rem}
+.site-footer p,.site-footer small{margin:0}
+.site-footer .staff-entry{margin-top:4px}
+.p:not(#home){max-width:850px;margin:28px auto;padding:22px 18px;background:#f7fbffed;border:1px solid #c9d9ee;border-radius:18px;box-shadow:0 8px 24px #09285b18}
+@media(max-width:900px){.home-actions{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.hero-orb{width:150px;height:150px;flex-basis:150px}.orb-ring{width:190px;height:65px;border-width:10px}.site-footer{grid-template-columns:1fr 1fr}}
+@media(max-width:600px){.site-header{min-height:86px;padding:10px 12px;gap:10px}.site-header .brand-mark{width:58px;height:58px;flex-basis:58px}.site-header .brand-mark img{width:56px;height:56px}.site-header h1{font-size:1rem}.site-header p{font-size:.75rem}.main-nav{position:sticky;top:0;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start}.main-nav button{flex:0 0 auto;padding:7px 12px;font-size:.83rem}.main-nav .nav-staff{font-size:.78rem;padding:7px 12px}.home-landing{padding:22px 12px 18px;min-height:auto}.hero-copy{min-height:220px;gap:12px}.hero-title-wrap h2{font-size:1.75rem}.hero-orb{width:100px;height:100px;flex-basis:100px}.orb-ring{width:130px;height:46px;border-width:7px}.orb-family{font-size:2rem;letter-spacing:-8px}.hero-tagline{font-size:.88rem;gap:7px}.hero-tagline span{width:22px}.home-actions{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px auto 18px}.home-tile{min-height:112px;border-radius:17px}.tile-icon{font-size:2.3rem}.home-tile b{font-size:.88rem}.audience-band{border-radius:18px;flex-direction:column;gap:7px;padding:12px}.audience-band span+span{border-right:0;border-top:1px solid #d4af37;padding:7px 0 0}.site-footer{display:flex;flex-direction:column;padding:18px 12px}.site-footer .qr-panel{margin-bottom:8px}}
