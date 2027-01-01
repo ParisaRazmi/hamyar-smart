@@ -3,29 +3,40 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>همیار هوشمند سازمان تأمین اجتماعی</title>
+<title>همیار هوشمند تأمین اجتماعی</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<header>
-  <img src="/static/IMG_2168.jpeg?v=20261212" alt="نشان سازمان تأمین اجتماعی">
-  <div><h1>همیار هوشمند سازمان تأمین اجتماعی</h1><p>همراهی هوشمند، پاسخ‌گویی شایسته</p></div>
+<header class="site-header">
+  <div class="brand-mark"><img src="/static/IMG_2168.jpeg?v=20261212" alt="نشان سازمان تأمین اجتماعی"></div>
+  <div class="brand-copy"><h1>همیار هوشمند تأمین اجتماعی</h1><p>همراهی هوشمند، پاسخ‌گویی شایسته</p></div>
 </header>
-<nav aria-label="بخش‌ها">
+<nav aria-label="بخش‌ها" class="main-nav">
   <button data-t="home">خانه</button><button data-t="req">ثبت درخواست</button>
   <button data-t="trk">پیگیری</button><button data-t="fb">پیشنهاد و شکایت</button>
   <button data-t="sv">نظرسنجی</button><button data-t="gd">راهنما</button>
   <button data-t="as">دستیار</button>
+  <a class="staff-entry nav-staff" href="/panel">ورود کارشناسان و مدیریت</a>
 </nav>
 <main>
-<section class="p" id="home">
-  <h2>خوش آمدید</h2>
-  <p>خدمات تأمین اجتماعی، با دسترسی آسان‌تر و ارتباطی مؤثرتر.</p>
-  <div class="box"><b>این سامانه برای چه کسانی است؟</b><ul class="audience-list"><li>بیمه‌شدگان</li><li>مستمری‌بگیران (بازنشستگان، بازماندگان و ازکارافتادگان)</li><li>کارفرمایان</li></ul></div>
-  <div class="box"><b>وضعیت بخش‌ها</b><br>
-    ثبت درخواست، پیگیری، پیشنهاد و شکایت، نظرسنجی و راهنما: <span class="tag">ذخیره روی سرور آزمایشی</span><br>
-    دستیار هوشمند: <span class="tag demo">نمونهٔ آزمایشی</span><br>
-    <small>این نسخه آزمایشی است و به سامانه‌های رسمی سازمان وصل نیست. پاسخ‌های آن رسمی نیست.</small></div>
+<section class="p home-landing" id="home">
+  <div class="hero-copy">
+    <div class="hero-title-wrap">
+      <h2>همیار هوشمند تأمین اجتماعی</h2>
+      <p class="hero-tagline"><span></span>همراهی هوشمند، پاسخ‌گویی شایسته<span></span></p>
+    </div>
+    <div class="hero-orb" aria-hidden="true"><div class="orb-ring"></div><div class="orb-family">♙ ♙ ♙</div></div>
+  </div>
+  <div class="home-actions" aria-label="خدمات همیار">
+    <button class="home-tile" data-t="as"><span class="tile-icon">◉</span><b>دستیار هوشمند</b></button>
+    <button class="home-tile" data-t="fb"><span class="tile-icon">✎</span><b>پیشنهاد و شکایت</b></button>
+    <button class="home-tile" data-t="trk"><span class="tile-icon">⌕</span><b>پیگیری درخواست‌ها</b></button>
+    <button class="home-tile" data-t="req"><span class="tile-icon">▤</span><b>ثبت درخواست</b></button>
+    <button class="home-tile" data-t="sv"><span class="tile-icon">▥</span><b>نظرسنجی</b></button>
+    <button class="home-tile" data-t="gd"><span class="tile-icon">▱</span><b>راهنما</b></button>
+  </div>
+  <div class="audience-band"><strong>مخاطبان سامانه:</strong><span>بیمه‌شدگان</span><span>مستمری‌بگیران (بازنشستگان، بازماندگان و ازکارافتادگان)</span><span>کارفرمایان</span></div>
+  <p class="home-disclaimer">نسخه نمایشی و مستقل؛ بدون اتصال به سامانه‌های اصلی سازمان</p>
 </section>
 
 <section class="p" id="req" hidden>
@@ -111,7 +122,7 @@
       <img class="site-qr" src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&amp;data=https%3A%2F%2Fhamyar-smart.onrender.com" alt="کد QR ورود به وب‌سایت همیار هوشمند">
     </a>
   </div>
-  <p class="footer-title">همیار هوشمند سازمان تأمین اجتماعی</p>
+  <p class="footer-title">همیار هوشمند تأمین اجتماعی</p>
   <p>همراهی هوشمند، پاسخ‌گویی شایسته</p>
   <p>اداره کل تأمین اجتماعی استان آذربایجان شرقی – تبریز</p>
   <p>طراحی و اجرای پروژه: <strong>پریسا رزمی</strong></p>
